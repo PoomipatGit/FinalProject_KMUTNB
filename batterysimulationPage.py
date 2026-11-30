@@ -108,13 +108,16 @@ class Batterysimulationpage(BasePage):
 		self.parallel_series()
 		self.soc_now()
 		self.button_run()
-		self.button_save()
+		#self.button_save()
 		self.button_edit()
 		# --- 4. Start Single Unified Loop ---
 		self.update_loop()
 		self.update_battery_level()
 		self.loaded_model_path = ""
 		self.sync_from_shared_data()
+
+		#ประกาศ Battery Model
+		self.battery_model = BatteryModel(self)
 
 		self.lbl_active_model = tk.Label(
 			self,
@@ -896,7 +899,7 @@ class Batterysimulationpage(BasePage):
 				self.controller.shared_data["system_stage"] = "Standby"
 				self.controller.shared_data["is_running"] = False
 				print("[BATTERY SIM]: Dispatched STOP to worker.")
-
+	"""
 	def button_save(self):
 		self.save_button = tk.Button(
 			self,
@@ -917,28 +920,28 @@ class Batterysimulationpage(BasePage):
 		self.save_button.place(x=865, y=428, anchor="center")
 	
 	def save_setup(self):
-		"""Prompts user for a save path, saves JSON file, and updates controller."""
-		file_path = filedialog.asksaveasfilename(
+		self.file_path = filedialog.asksaveasfilename(
 			parent=self,
 			title="Save Battery Model File",
 			defaultextension=".json",
 			filetypes=[("JSON Files (*.json)", "*.json"), ("All Files (*.*)", "*.*")]
 		)
-		if not file_path:
+		if not self.file_path:
 			return
 
 		model_dict = self.get_config_data()
 		try:
-			with open(file_path, "w", encoding="utf-8") as f:
+			with open(self.file_path, "w", encoding="utf-8") as f:
 				json.dump(model_dict, f, indent=4)
 
 			# Sync path & data to controller so sourcePage and CAN worker know it
-			self.sync_to_controller(model_file_path=file_path)
-			messagebox.showinfo("Success", f"Battery model saved successfully:\n{os.path.basename(file_path)}")
-			print(f"[BATTERY MODEL SAVED]: {file_path}")
+			self.sync_to_controller(model_file_path=self.file_path)
+			messagebox.showinfo("Success", f"Battery model saved successfully:\n{os.path.basename(self.file_path)}")
+			print(f"[BATTERY MODEL SAVED]: {self.file_path}")
 		except Exception as e:
 			messagebox.showerror("Error", f"Failed to save battery model:\n{e}")
 			print(f"[SAVE ERROR]: {e}")
+		"""
 	# -------------------------------------------------------------------------
 		# pop up edit parameter
 	#-------------------------------------------------------------------------
@@ -1784,33 +1787,119 @@ class Batterysimulationpage(BasePage):
 		)
 		nom_ah_title.place(x=320, y=145,width=170, height=40)
 		#--------------------------------save button----------------------------------------
+
 		def save_edit():
-			try :
+			try:
+				# ==========================================
+				# 1. Get Parameters from GUI
+				# ==========================================
 				self.edit_capacity_val = float(capacity_edit.get())
 				self.full_volt_val = float(fullvolt_edit.get())
 				self.empty_volt_val = float(emptyvolt_edit.get())
+
 				self.parallel = int(parallel_edit.get())
 				self.series = int(series_edit.get())
 				self.inner_resist_val = float(inner_r_edit.get())
+
 				self.soc_high_val = int(soc_high_edit.get())
 				self.soc_low_val = int(soc_low_edit.get())
 				self.chrg_amp_max_val = float(chrg_amp_max_edit.get())
 				self.dischrg_amp_max_val = float(dischrg_amp_max_edit.get())
+
 				self.init_soc_val = int(soc_init_edit.get())
 				self.init_voc_val = float(voc_init_edit.get())
 				self.init_cap_val = float(cap_init_edit.get())
+
 				self.fullchrgvolt_val = float(fullchrgvolt_edit.get())
 				self.fullchrg_dischrg_ah_val = float(Qfull_edit.get())
 				self.expovolt_val = float(expo_volt_edit.get())
 				self.expo_dischrg_ah_val = float(expo_ah_edit.get())
 				self.nomvolt_val = float(nom_volt_edit.get())
 				self.nom_dischrg_ah_val = float(nom_ah_edit.get())
+
+				# ==========================================
+				# 2. Convert Parameters to Dictionary
+				# ==========================================
+				model_dict = self.get_config_data()
+
+				# ==========================================
+				# 3. Set Automatic Save Directory
+				# ==========================================
+				folder_path = os.path.join(
+					os.path.dirname(os.path.abspath(__file__)),
+					"batterysimBG"
+				)
+
+				# Create folder if it does not exist
+				os.makedirs(folder_path, exist_ok=True)
+
+				# Set JSON file name
+				file_path = os.path.join(
+					folder_path,
+					"active_battery.json"
+				)
+
+				# ==========================================
+				# 4. Save Parameters to JSON
+				# ==========================================
+				with open(file_path, "w", encoding="utf-8") as f:
+					json.dump(model_dict, f, indent=4)
+
+				# ==========================================
+				# 5. Read JSON into BatteryModel
+				# ==========================================
+				battery_data = self.battery_model.readnget_battery_prm(
+					file_path
+				)
+
+				if battery_data is None:
+					raise RuntimeError("Cannot load Battery Model")
+
+				# ==========================================
+				# 6. Update File Path and Shared Data
+				# ==========================================
+				self.file_path = file_path
+
+				self.sync_to_controller(
+					model_file_path=self.file_path
+				)
+
+				# ==========================================
+				# 7. Update Active Model Display
+				# ==========================================
+				self.loaded_model_path = self.file_path
+
+				self.active_model_name_var.set(
+					f"Active Model: {os.path.basename(self.file_path)}"
+				)
+
 				if not self.running_time:
-					self.soc_now_val = int(soc_init_edit.get())
-				print("Save!")
-				#print(self.fullchrg_dischrg_ah_val)
-			except ValueError:
-				print("ข้อผิดพลาด: กรุณากรอกเฉพาะตัวเลข!")
+					self.soc_now_val = self.init_soc_val
+
+				# ==========================================
+				# 8. Save Result
+				# ==========================================
+				print("[BATTERY MODEL SAVED]:", self.file_path)
+				print("[BATTERY MODEL DATA]:", battery_data)
+
+				# Close EDIT Popup after successful save
+				on_close()
+
+			except ValueError as e:
+				messagebox.showerror(
+					"Input Error",
+					f"Invalid Battery Parameter: {e}",
+					parent=popup
+				)
+
+			except (OSError, RuntimeError) as e:
+				messagebox.showerror(
+					"Save Error",
+					str(e),
+					parent=popup
+				)
+				print("[SAVE ERROR]:", e)
+
 		save_button = tk.Button(
 			content_frame,
 			command=save_edit,
@@ -1918,7 +2007,6 @@ class Batterysimulationpage(BasePage):
 			messagebox.showerror("Error", f"Failed to load battery model:\n{e}")
 
 	def run_battery(self):
-		self.battery_model = BatteryModel(self)
 
 		print("\n========== Battery Model ==========")
 
