@@ -28,23 +28,35 @@ def load_driver_class(driver_path: str):
 	module = importlib.util.module_from_spec(spec)
 	spec.loader.exec_module(module)
 	return module.CanbusProtocol
+
 def encode_voltage_to_can_bytes(value):
-    # Apply your protocol's scale and byte order here.
-    pass
+	value_mv = round(float(value) * 1000)
+
+	return value_mv.to_bytes(
+		4, byteorder="big", signed=False
+	).hex(" ").upper()
+
 
 def encode_current_to_can_bytes(value):
-    # Apply your protocol's scale and byte order here.
-    pass
+	value_ma = round(float(value) * 1000)
+
+	return value_ma.to_bytes(
+		4, byteorder="big", signed=True
+	).hex(" ").upper()
 
 VALUE_CONFIG = {
-    "DCV": {
-        "package_key": "target_voltage",
-        "encoder": encode_voltage_to_can_bytes,
-    },
-    "DCA": {
-        "package_key": "target_current",
-        "encoder": encode_current_to_can_bytes,
-    },
+	"DCV": {
+		"package_key": "target_voltage",
+		"encoder": encode_voltage_to_can_bytes,
+	},
+	"DCA": {
+		"package_key": "target_current",
+		"encoder": encode_current_to_can_bytes,
+	},
+	"DCA_limit": {
+			"package_key": ("limits", "pos_current_limit"),
+			"encoder": encode_current_to_can_bytes,
+		},
 }
 class ConstantTelemetryWorker:
 
@@ -239,9 +251,13 @@ class ConstantTelemetryWorker:
 			return
 
 		df_seq = pd.read_csv(seq_path)
-	
-		
-		pass
+		try:
+			df_filled = self.df_filler_fixed(df_seq, pkg)
+		except (ValueError, TypeError, KeyError, OverflowError) as e:
+			warn_msg = f"Sequence preparation failed: {e}"
+			print(f"[WARNING]: {warn_msg}")
+			self.background_warning.append(warn_msg)	
+		#print(df_filled.to_string(index=False))
 
 	def _handle_fixed_source_cc(self, pkg: dict):
 		# Implement logic for Fixed CC Source
@@ -251,16 +267,48 @@ class ConstantTelemetryWorker:
 		# Implement logic for Fixed CP Source
 		pass
 
-	def df_filler_fixed(self, df: pd.DataFrame, required_columns: list) -> pd.DataFrame:
+	def df_filler_fixed(self, df: pd.DataFrame,pkg: dict) -> pd.DataFrame:
 		"""Fills missing columns in the DataFrame with default values."""
-		for col in required_columns:
-			if col not in df.columns:
-				df[col] = "-"
-		#for col in df.rows
-	
-		return df
+		df = df.copy()
+		for index, row in df.iterrows():
 
-	def fill_xx_placeholders(can_data: str, hex_data: str) -> str:
+			value_type = str(row["Value"]).strip()
+			if value_type == "-":
+				continue
+
+			if value_type not in VALUE_CONFIG:
+				raise ValueError(
+					f"Unknown Value type: {value_type}"
+				)
+
+			config = VALUE_CONFIG[value_type]
+
+			package_key = config["package_key"]
+
+			if package_key not in pkg or pkg[package_key] is None:
+				raise ValueError(
+					f"Missing package value: {package_key}"
+				)
+
+			# Extract value from package
+			value = pkg[package_key]
+
+			# Convert value to HEX using assigned encoder
+			encoder = config["encoder"]
+			hex_data = encoder(value)
+
+			# Replace xx placeholders
+			updated_can_data = self.fill_xx_placeholders(
+				row["CAN Data"], hex_data
+			)
+
+			# Update DataFrame
+			df.at[index, "CAN Data"] = updated_can_data
+
+		return df
+	
+
+	def fill_xx_placeholders(self,can_data: str, hex_data: str) -> str:
 		tokens = can_data.split()
 		hex_bytes = hex_data.split()
 
