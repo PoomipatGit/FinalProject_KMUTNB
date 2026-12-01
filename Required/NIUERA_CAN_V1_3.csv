@@ -1,0 +1,123 @@
+Name,TxRx,Identifier,CAN Data,Value,Comment,Action
+Read_AC_Phase_A,TX,06 18 07 80,10 00 00 01 00 00 00 00,0.1 V / 0.01 A,Phase voltage and current,READ
+Read_AC_Phase_A_RX,RX,06 1F 80 00,42 F0 00 01 xx xx xx xx,0.1 V / 0.01 A,Expected successful reply; Phase voltage and current,READ
+Read_AC_Phase_B,TX,06 18 07 80,10 00 00 02 00 00 00 00,0.1 V / 0.01 A,Phase voltage and current,READ
+Read_AC_Phase_B_RX,RX,06 1F 80 00,42 F0 00 02 xx xx xx xx,0.1 V / 0.01 A,Expected successful reply; Phase voltage and current,READ
+Read_AC_Phase_C,TX,06 18 07 80,10 00 00 03 00 00 00 00,0.1 V / 0.01 A,Phase voltage and current,READ
+Read_AC_Phase_C_RX,RX,06 1F 80 00,42 F0 00 03 xx xx xx xx,0.1 V / 0.01 A,Expected successful reply; Phase voltage and current,READ
+Read_AC_Line_AB,TX,06 18 07 80,10 00 00 04 00 00 00 00,0.1 V,Line voltage,READ
+Read_AC_Line_AB_RX,RX,06 1F 80 00,42 F0 00 04 xx xx xx xx,0.1 V,Expected successful reply; Line voltage,READ
+Read_AC_Line_BC,TX,06 18 07 80,10 00 00 05 00 00 00 00,0.1 V,Line voltage,READ
+Read_AC_Line_BC_RX,RX,06 1F 80 00,42 F0 00 05 xx xx xx xx,0.1 V,Expected successful reply; Line voltage,READ
+Read_AC_Line_CA,TX,06 18 07 80,10 00 00 06 00 00 00 00,0.1 V,Line voltage,READ
+Read_AC_Line_CA_RX,RX,06 1F 80 00,42 F0 00 06 xx xx xx xx,0.1 V,Expected successful reply; Line voltage,READ
+Read_Active_React_Pwr_A,TX,06 18 07 80,10 00 00 07 00 00 00 00,W / Var,Phase active and reactive power,READ
+Read_Active_React_Pwr_A_RX,RX,06 1F 80 00,42 F0 00 07 xx xx xx xx,W / Var,Expected successful reply; Phase active and reactive power,READ
+Read_Active_React_Pwr_B,TX,06 18 07 80,10 00 00 08 00 00 00 00,W / Var,Phase active and reactive power,READ
+Read_Active_React_Pwr_B_RX,RX,06 1F 80 00,42 F0 00 08 xx xx xx xx,W / Var,Expected successful reply; Phase active and reactive power,READ
+Read_Active_React_Pwr_C,TX,06 18 07 80,10 00 00 09 00 00 00 00,W / Var,Phase active and reactive power,READ
+Read_Active_React_Pwr_C_RX,RX,06 1F 80 00,42 F0 00 09 xx xx xx xx,W / Var,Expected successful reply; Phase active and reactive power,READ
+Read_AC_Frequency,TX,06 18 07 80,10 00 00 0A 00 00 00 00,mHz,AC frequency,READ
+Read_AC_Frequency_RX,RX,06 1F 80 00,42 F0 00 0A xx xx xx xx,mHz,Expected successful reply; AC frequency,READ
+Read_Ambient_Temp,TX,06 18 07 80,10 00 00 0B 00 00 00 00,0.001 C,Panel temperature,READ
+Read_Ambient_Temp_RX,RX,06 1F 80 00,42 F0 00 0B xx xx xx xx,0.001 C,Expected successful reply; Panel temperature,READ
+Read_Total_Active_Pwr,TX,06 18 07 80,10 00 00 0C 00 00 00 00,W,Total active power,READ
+Read_Total_Active_Pwr_RX,RX,06 1F 80 00,42 F0 00 0C xx xx xx xx,W,Expected successful reply; Total active power,READ
+Read_Total_React_Pwr,TX,06 18 07 80,10 00 00 0D 00 00 00 00,Var,Total reactive power,READ
+Read_Total_React_Pwr_RX,RX,06 1F 80 00,42 F0 00 0D xx xx xx xx,Var,Expected successful reply; Total reactive power,READ
+Read_Total_Appar_Pwr,TX,06 18 07 80,10 00 00 0E 00 00 00 00,VA,Total apparent power,READ
+Read_Total_Appar_Pwr_RX,RX,06 1F 80 00,42 F0 00 0E xx xx xx xx,VA,Expected successful reply; Total apparent power,READ
+Read_DC_Volt_Curr,TX,06 18 07 80,10 00 00 0F 00 00 00 00,0.1 V / 0.01 A,DC voltage and signed current,READ
+Read_DC_Volt_Curr_RX,RX,06 1F 80 00,42 F0 00 0F xx xx xx xx,0.1 V / 0.01 A,Expected successful reply; DC voltage and signed current,READ
+Read_Rated_Output_Pwr,TX,06 18 07 80,10 00 00 11 00 00 00 00,0.001 W,Rated output power,READ
+Read_Rated_Output_Pwr_RX,RX,06 1F 80 00,42 F0 00 11 xx xx xx xx,0.001 W,Expected successful reply; Rated output power,READ
+Read_Alarm_Status,TX,06 18 07 80,10 00 00 40 00 00 00 00,-,32-bit alarm status,READ
+Read_Alarm_Status_RX,RX,06 1F 80 00,42 F0 00 40 xx xx xx xx,-,Expected successful reply; 32-bit alarm status,READ
+Read_Group_Address,TX,06 18 07 80,10 00 00 43 00 00 00 00,-,Group and module address,READ
+Read_Group_Address_RX,RX,06 1F 80 00,42 F0 00 43 xx xx xx xx,-,Expected successful reply; Group and module address,READ
+Read_Altitude_Setting,TX,06 18 07 80,10 00 00 4A 00 00 00 00,m,Altitude setting,READ
+Read_Altitude_Setting_RX,RX,06 1F 80 00,42 F0 00 4A xx xx xx xx,m,Expected successful reply; Altitude setting,READ
+Read_Software_Version,TX,06 18 07 80,10 00 00 56 00 00 00 00,-,Version in low 16 bits,READ
+Read_Software_Version_RX,RX,06 1F 80 00,42 F0 00 56 xx xx xx xx,-,Expected successful reply; Version in low 16 bits,READ
+Set_Altitude,TX,06 18 07 80,03 00 00 17 00 00 xx xx,m,1000 to 5000 m,SET
+Set_Altitude_RX,RX,06 1F 80 00,42 F0 00 17 00 00 xx xx,m,Expected successful reply; 1000 to 5000 m,SET
+Set_Group_Number,TX,06 18 07 80,03 00 00 1E 00 00 00 xx,0-7,Group changes reply ID immediately,SET
+Set_Group_Number_RX,RX,06 1F 80 xx,42 F0 00 1E 00 00 00 xx,0-7,Expected successful reply; Group changes reply ID immediately,SET
+Address_Auto,TX,06 18 07 80,03 00 00 1F 00 00 00 00,Auto,Automatic allocation,SET
+Address_Auto_RX,RX,06 1F 80 xx,42 F0 00 1F 00 00 00 00,Auto,Expected successful reply; Automatic allocation,SET
+Address_Dial,TX,06 18 07 80,03 00 00 1F 00 01 00 00,Dial,Dial allocation,SET
+Address_Dial_RX,RX,06 1F 80 xx,42 F0 00 1F 00 01 00 00,Dial,Expected successful reply; Dial allocation,SET
+Reset_AC_UV_Offgrid,TX,06 18 07 80,03 00 00 24 00 01 00 00,Reset,Reset AC_UV_Offgrid,SET
+Reset_AC_UV_Offgrid_RX,RX,06 1F 80 00,42 F0 00 24 00 01 00 00,Reset,Expected successful reply; Reset AC_UV_Offgrid,SET
+Disable_Reset_AC_UV_Offgrid,TX,06 18 07 80,03 00 00 24 00 00 00 00,Disable_Reset,Disable_Reset AC_UV_Offgrid,SET
+Disable_Reset_AC_UV_Offgrid_RX,RX,06 1F 80 00,42 F0 00 24 00 00 00 00,Disable_Reset,Expected successful reply; Disable_Reset AC_UV_Offgrid,SET
+Reset_DC_UV_Rectifier,TX,06 18 07 80,03 00 00 25 00 01 00 00,Reset,Reset DC_UV_Rectifier,SET
+Reset_DC_UV_Rectifier_RX,RX,06 1F 80 00,42 F0 00 25 00 01 00 00,Reset,Expected successful reply; Reset DC_UV_Rectifier,SET
+Disable_Reset_DC_UV_Rectifier,TX,06 18 07 80,03 00 00 25 00 00 00 00,Disable_Reset,Disable_Reset DC_UV_Rectifier,SET
+Disable_Reset_DC_UV_Rectifier_RX,RX,06 1F 80 00,42 F0 00 25 00 00 00 00,Disable_Reset,Expected successful reply; Disable_Reset DC_UV_Rectifier,SET
+Reset_DC_Overvoltage,TX,06 18 07 80,03 00 00 31 00 01 00 00,Reset,Reset DC_Overvoltage,SET
+Reset_DC_Overvoltage_RX,RX,06 1F 80 00,42 F0 00 31 00 01 00 00,Reset,Expected successful reply; Reset DC_Overvoltage,SET
+Disable_Reset_DC_Overvoltage,TX,06 18 07 80,03 00 00 31 00 00 00 00,Disable_Reset,Disable_Reset DC_Overvoltage,SET
+Disable_Reset_DC_Overvoltage_RX,RX,06 1F 80 00,42 F0 00 31 00 00 00 00,Disable_Reset,Expected successful reply; Disable_Reset DC_Overvoltage,SET
+Reset_DC_UV_Inverter,TX,06 18 07 80,03 00 00 42 00 01 00 00,Reset,Reset DC_UV_Inverter,SET
+Reset_DC_UV_Inverter_RX,RX,06 1F 80 00,42 F0 00 42 00 01 00 00,Reset,Expected successful reply; Reset DC_UV_Inverter,SET
+Disable_Reset_DC_UV_Inverter,TX,06 18 07 80,03 00 00 42 00 00 00 00,Disable_Reset,Disable_Reset DC_UV_Inverter,SET
+Disable_Reset_DC_UV_Inverter_RX,RX,06 1F 80 00,42 F0 00 42 00 00 00 00,Disable_Reset,Expected successful reply; Disable_Reset DC_UV_Inverter,SET
+Reset_Short_Circuit,TX,06 18 07 80,03 00 00 44 00 01 00 00,Reset,Reset Short_Circuit,SET
+Reset_Short_Circuit_RX,RX,06 1F 80 00,42 F0 00 44 00 01 00 00,Reset,Expected successful reply; Reset Short_Circuit,SET
+Disable_Reset_Short_Circuit,TX,06 18 07 80,03 00 00 44 00 00 00 00,Disable_Reset,Disable_Reset Short_Circuit,SET
+Disable_Reset_Short_Circuit_RX,RX,06 1F 80 00,42 F0 00 44 00 00 00 00,Disable_Reset,Expected successful reply; Disable_Reset Short_Circuit,SET
+Mode_Grid_Connected,TX,06 18 07 80,03 00 00 2F 00 00 00 00,Grid,Change only in shutdown,SET
+Mode_Grid_Connected_RX,RX,06 1F 80 00,42 F0 00 2F 00 00 00 00,Grid,Expected successful reply; Change only in shutdown,SET
+Mode_Off_Grid,TX,06 18 07 80,03 00 00 2F 00 01 00 00,Off-Grid,Change only in shutdown,SET
+Mode_Off_Grid_RX,RX,06 1F 80 00,42 F0 00 2F 00 01 00 00,Off-Grid,Expected successful reply; Change only in shutdown,SET
+Mode_Rectifier,TX,06 18 07 80,03 00 00 2F 00 02 00 00,Rectifier,Change only in shutdown,SET
+Mode_Rectifier_RX,RX,06 1F 80 00,42 F0 00 2F 00 02 00 00,Rectifier,Expected successful reply; Change only in shutdown,SET
+Power_ON,TX,06 18 07 80,03 00 00 30 00 00 00 00,Startup,Startup,SET
+Power_ON_RX,RX,06 1F 80 00,42 F0 00 30 00 00 00 00,Startup,Expected successful reply; Startup,SET
+Power_OFF,TX,06 18 07 80,03 00 00 30 00 01 00 00,Shutdown,Shutdown,SET
+Power_OFF_RX,RX,06 1F 80 00,42 F0 00 30 00 01 00 00,Shutdown,Expected successful reply; Shutdown,SET
+Set_DC_Volt,TX,06 18 07 80,03 00 00 77 xx xx xx xx,mV,DC link voltage,SET
+Set_DC_Volt_RX,RX,06 1F 80 00,42 F0 00 77 xx xx xx xx,mV,Expected successful reply; DC link voltage,SET
+Set_DC_Curr,TX,06 18 07 80,03 00 00 79 xx xx xx xx,mA,Signed DC current,SET
+Set_DC_Curr_RX,RX,06 1F 80 00,42 F0 00 79 xx xx xx xx,mA,Expected successful reply; Signed DC current,SET
+Set_AC_Active_Pwr,TX,06 18 07 80,03 00 00 80 00 01 xx xx,W,AC power control; shutdown required,SET
+Set_AC_Active_Pwr_RX,RX,06 1F 80 00,42 F0 00 80 00 01 xx xx,W,Expected successful reply; AC power control; shutdown required,SET
+Set_DC_Power_Mode,TX,06 18 07 80,03 00 00 80 00 00 00 00,-,DC power control; shutdown required,SET
+Set_DC_Power_Mode_RX,RX,06 1F 80 00,42 F0 00 80 00 00 00 00,-,Expected successful reply; DC power control; shutdown required,SET
+Set_AC_React_Pwr,TX,06 18 07 80,03 00 00 81 xx xx xx xx,Var,Signed reactive power,SET
+Set_AC_React_Pwr_RX,RX,06 1F 80 00,42 F0 00 81 xx xx xx xx,Var,Expected successful reply; Signed reactive power,SET
+Set_AC_PF,TX,06 18 07 80,03 00 00 82 xx xx xx xx,0.001,Signed power factor,SET
+Set_AC_PF_RX,RX,06 1F 80 00,42 F0 00 82 xx xx xx xx,0.001,Expected successful reply; Signed power factor,SET
+Set_AC_No_React_Pwr,TX,06 18 07 80,03 00 00 83 00 A0 00 00,-,No reactive power output function,SET
+Set_AC_No_React_Pwr_RX,RX,06 1F 80 00,42 F0 00 83 00 A0 00 00,-,Expected successful reply; No reactive power output function,SET
+Set_AC_PF_Command,TX,06 18 07 80,03 00 00 83 00 A1 00 00,PF Mode,PF control,SET
+Set_AC_PF_Command_RX,RX,06 1F 80 00,42 F0 00 83 00 A1 00 00,PF Mode,Expected successful reply; PF control,SET
+Set_AC_React_Pwr_Cmd,TX,06 18 07 80,03 00 00 83 00 A2 00 00,Var Mode,Reactive power control,SET
+Set_AC_React_Pwr_Cmd_RX,RX,06 1F 80 00,42 F0 00 83 00 A2 00 00,Var Mode,Expected successful reply; Reactive power control,SET
+Set_AC_Rated_Volt_Freq,TX,06 18 07 80,03 00 00 84 xx xx xx xx,0.1 V / mHz,Rated phase voltage and frequency,SET
+Set_AC_Rated_Volt_Freq_RX,RX,06 1F 80 00,42 F0 00 84 xx xx xx xx,0.1 V / mHz,Expected successful reply; Rated phase voltage and frequency,SET
+Allow_Phase_Error,TX,06 18 07 80,03 00 00 85 00 01 00 00,Allowed,Allow phase error,SET
+Allow_Phase_Error_RX,RX,06 1F 80 00,42 F0 00 85 00 01 00 00,Allowed,Expected successful reply; Allow phase error,SET
+Disallow_Phase_Error,TX,06 18 07 80,03 00 00 85 00 00 00 00,Disallowed,Disallow phase error,SET
+Disallow_Phase_Error_RX,RX,06 1F 80 00,42 F0 00 85 00 00 00 00,Disallowed,Expected successful reply; Disallow phase error,SET
+Enable_Island_Detection,TX,06 18 07 80,03 00 00 86 00 00 00 00,Enabled,Enable island detection,SET
+Enable_Island_Detection_RX,RX,06 1F 80 00,42 F0 00 86 00 00 00 00,Enabled,Expected successful reply; Enable island detection,SET
+Disable_Island_Detection,TX,06 18 07 80,03 00 00 86 00 01 00 00,Disabled,Disable island detection,SET
+Disable_Island_Detection_RX,RX,06 1F 80 00,42 F0 00 86 00 01 00 00,Disabled,Expected successful reply; Disable island detection,SET
+Set_Protection_DC_Undervoltage,TX,06 18 07 80,03 00 00 87 xx xx xx xx,0.1 V,Protection setting; validate before use,SET
+Set_Protection_DC_Undervoltage_RX,RX,06 1F 80 00,42 F0 00 87 xx xx xx xx,0.1 V,Expected successful reply; Protection setting; validate before use,SET
+Set_Protection_DC_Overvoltage,TX,06 18 07 80,03 00 00 88 xx xx xx xx,0.1 V,Protection setting; validate before use,SET
+Set_Protection_DC_Overvoltage_RX,RX,06 1F 80 00,42 F0 00 88 xx xx xx xx,0.1 V,Expected successful reply; Protection setting; validate before use,SET
+Set_Protection_AC_Undervoltage,TX,06 18 07 80,03 00 00 89 xx xx xx xx,0.1 V / 0.01 s,Protection setting; validate before use,SET
+Set_Protection_AC_Undervoltage_RX,RX,06 1F 80 00,42 F0 00 89 xx xx xx xx,0.1 V / 0.01 s,Expected successful reply; Protection setting; validate before use,SET
+Set_Protection_AC_Overvoltage,TX,06 18 07 80,03 00 00 8A xx xx xx xx,0.1 V / 0.01 s,Protection setting; validate before use,SET
+Set_Protection_AC_Overvoltage_RX,RX,06 1F 80 00,42 F0 00 8A xx xx xx xx,0.1 V / 0.01 s,Expected successful reply; Protection setting; validate before use,SET
+Set_Protection_AC_Underfrequency_1,TX,06 18 07 80,03 00 00 8B xx xx xx xx,0.01 Hz / 0.01 s,Protection setting; validate before use,SET
+Set_Protection_AC_Underfrequency_1_RX,RX,06 1F 80 00,42 F0 00 8B xx xx xx xx,0.01 Hz / 0.01 s,Expected successful reply; Protection setting; validate before use,SET
+Set_Protection_AC_Overfrequency_1,TX,06 18 07 80,03 00 00 8C xx xx xx xx,0.01 Hz / 0.01 s,Protection setting; validate before use,SET
+Set_Protection_AC_Overfrequency_1_RX,RX,06 1F 80 00,42 F0 00 8C xx xx xx xx,0.01 Hz / 0.01 s,Expected successful reply; Protection setting; validate before use,SET
+Set_Protection_AC_Underfrequency_2,TX,06 18 07 80,03 00 00 8D xx xx xx xx,0.01 Hz / 0.01 s,Protection setting; validate before use,SET
+Set_Protection_AC_Underfrequency_2_RX,RX,06 1F 80 00,42 F0 00 8D xx xx xx xx,0.01 Hz / 0.01 s,Expected successful reply; Protection setting; validate before use,SET
+Set_Protection_AC_Overfrequency_2,TX,06 18 07 80,03 00 00 8E xx xx xx xx,0.01 Hz / 0.01 s,Protection setting; validate before use,SET
+Set_Protection_AC_Overfrequency_2_RX,RX,06 1F 80 00,42 F0 00 8E xx xx xx xx,0.01 Hz / 0.01 s,Expected successful reply; Protection setting; validate before use,SET

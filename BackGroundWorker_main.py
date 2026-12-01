@@ -54,7 +54,7 @@ VALUE_CONFIG = {
 		"encoder": encode_current_to_can_bytes,
 	},
 	"DCA_limit": {
-			"package_key": ("limits", "pos_current_limit"),
+			"package_key": lambda pkg: pkg["limits"]["pos_current_limit"],
 			"encoder": encode_current_to_can_bytes,
 		},
 }
@@ -257,7 +257,7 @@ class ConstantTelemetryWorker:
 			warn_msg = f"Sequence preparation failed: {e}"
 			print(f"[WARNING]: {warn_msg}")
 			self.background_warning.append(warn_msg)	
-		#print(df_filled.to_string(index=False))
+		print(df_filled.to_string(index=False))
 
 	def _handle_fixed_source_cc(self, pkg: dict):
 		# Implement logic for Fixed CC Source
@@ -285,13 +285,14 @@ class ConstantTelemetryWorker:
 
 			package_key = config["package_key"]
 
-			if package_key not in pkg or pkg[package_key] is None:
-				raise ValueError(
-					f"Missing package value: {package_key}"
-				)
+			if callable(package_key):
+				value = package_key(pkg)
+			else:
+				value = pkg[package_key]
 
-			# Extract value from package
-			value = pkg[package_key]
+			if value is None:
+				raise ValueError(f"Missing package value: {value_type}")
+
 
 			# Convert value to HEX using assigned encoder
 			encoder = config["encoder"]
@@ -333,3 +334,11 @@ class ConstantTelemetryWorker:
 			tokens[position] = byte.upper()
 
 		return " ".join(tokens)
+	
+	def read_readcommand_file(self, file_path: str) -> pd.DataFrame:
+		"""Reads a CSV command file and returns a read command DataFrame."""
+		pass
+
+	def automaic_reader(self, file_path: str) -> pd.DataFrame:
+		"""from read command dataframe, send and take reply"""
+		pass

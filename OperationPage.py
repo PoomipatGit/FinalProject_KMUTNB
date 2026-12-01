@@ -201,7 +201,7 @@ class OperationPage(BasePage):
 
         self.stage_dropdown = ttk.Combobox(
             self.stage_container, textvariable=self.system_stage_var,
-            values=["Output", "Ping", "Standby"], state="readonly",
+            values=["Run", "Ping", "Standby"], state="readonly",
             width=9, font=("Helvetica", 8, "bold")
         )
         self.stage_dropdown.grid(row=1, column=2, sticky="w", pady=(1, 2))
@@ -264,10 +264,21 @@ class OperationPage(BasePage):
         self.sub_mode_dropdown.grid(row=1, column=1, padx=2, pady=1, sticky="w")
         self.sub_mode_dropdown.bind("<<ComboboxSelected>>", self.on_sub_mode_change)
 
-        # Bottom Sequence Button
+                # Bottom Config and Update Buttons
+        self.seq_btn_frame = tk.Frame(
+            self.ctrl_frame, bg=self.label_color
+        )
+        self.seq_btn_frame.pack(
+            side="bottom", fill="x", padx=6, pady=(1, 3)
+        )
+
+        self.seq_btn_frame.columnconfigure(0, weight=1, uniform="seq")
+        self.seq_btn_frame.columnconfigure(1, weight=1, uniform="seq")
+
+        # Config Button
         self.btn_seq = tk.Button(
-            self.ctrl_frame,
-            text="Sequence Config",
+            self.seq_btn_frame,
+            text="Config",
             font=("Helvetica", 8, "bold"),
             bg=self.button_color,
             fg="#FFFFFF",
@@ -279,7 +290,28 @@ class OperationPage(BasePage):
             cursor="hand2",
             command=self.open_sequence_config
         )
-        self.btn_seq.pack(side="bottom", fill="x", padx=6, pady=(1, 3))
+        self.btn_seq.grid(
+            row=0, column=0, sticky="ew", padx=(0, 2)
+        )
+
+        # Update Button
+        self.btn_update = tk.Button(
+            self.seq_btn_frame,
+            text="Update",
+            font=("Helvetica", 8, "bold"),
+            bg=self.button_color,
+            fg="#FFFFFF",
+            activebackground=self.accent_color,
+            activeforeground="#FFFFFF",
+            relief="groove",
+            bd=1,
+            pady=1,
+            cursor="hand2",
+            command=self.apply_parameters
+        )
+        self.btn_update.grid(
+            row=0, column=1, sticky="ew", padx=(2, 0)
+        )
 
         # Dynamic Form Container
         self.form_container = tk.Frame(self.ctrl_frame, bg=self.label_color)
@@ -828,10 +860,9 @@ class OperationPage(BasePage):
         self.update_mode_sequence(category)
 
         button_labels = {
-            "Fixed": "Sequence Config",
-            "List": "Sequence Config",
-            "Step": "Sequence Config",
-            "Battery Sim": "Battery Model",
+            "Fixed": "Config",
+            "List": "Config",
+            "Step": "Config",
         }
         self.btn_seq.config(text=button_labels.get(category, "Config"))
 

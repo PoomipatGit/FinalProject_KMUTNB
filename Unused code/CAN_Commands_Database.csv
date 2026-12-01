@@ -1,0 +1,47 @@
+﻿Name,TxRx,Identifier,CAN Data,Value,Comment,Action
+Read_AC_Phase_A,Tx,0C 20 07 80,10 00 00 01 00 00 00 00,--,Read AC phase A voltage & current,RUN
+Read_AC_Phase_B,Tx,0C 20 07 80,10 00 00 02 00 00 00 00,--,Read AC phase B voltage & current,RUN
+Read_AC_Phase_C,Tx,0C 20 07 80,10 00 00 03 00 00 00 00,--,Read AC phase C voltage & current,RUN
+Read_AC_Line_AB,Tx,0C 20 07 80,10 00 00 04 00 00 00 00,0.1 V,Read AC AB line voltage,RUN
+Read_AC_Line_BC,Tx,0C 20 07 80,10 00 00 05 00 00 00 00,0.1 V,Read AC BC line voltage,RUN
+Read_AC_Line_CA,Tx,0C 20 07 80,10 00 00 06 00 00 00 00,0.1 V,Read AC CA line voltage,RUN
+Read_Active_React_Pwr_A,Tx,0C 20 07 80,10 00 00 07 00 00 00 00,--,Read phase A active & reactive power,RUN
+Read_Active_React_Pwr_B,Tx,0C 20 07 80,10 00 00 08 00 00 00 00,--,Read phase B active & reactive power,RUN
+Read_Active_React_Pwr_C,Tx,0C 20 07 80,10 00 00 09 00 00 00 00,--,Read phase C active & reactive power,RUN
+Read_AC_Frequency,Tx,0C 20 07 80,10 00 00 0A 00 00 00 00,mHz,Read AC frequency,RUN
+Read_Ambient_Temp,Tx,0C 20 07 80,10 00 00 0B 00 00 00 00,0.001 °C,Read module panel temperature,RUN
+Read_Total_Active_Pwr,Tx,0C 20 07 80,10 00 00 0C 00 00 00 00,W,Read total active power,RUN
+Read_Total_React_Pwr,Tx,0C 20 07 80,10 00 00 0D 00 00 00 00,Var,Read total reactive power,RUN
+Read_Total_Appar_Pwr,Tx,0C 20 07 80,10 00 00 0E 00 00 00 00,VA,Read total apparent power,RUN
+Read_DC_Volt_Curr,Tx,0C 20 07 80,10 00 00 0F 00 00 00 00,--,Read DC side voltage (0.1V) & current (0.01A),RUN
+Read_Rated_Output_Pwr,Tx,0C 20 07 80,10 00 00 11 00 00 00 00,0.001 W,Read rated output power,RUN
+Read_Alarm_Status,Tx,0C 20 07 80,10 00 00 40 00 00 00 00,--,Read 32-bit module alarm & fault status,RUN
+Read_Group_Address,Tx,0C 20 07 80,10 00 00 43 00 00 00 00,--,Read group number and module address,RUN
+Read_Altitude_Setting,Tx,0C 20 07 80,10 00 00 4A 00 00 00 00,m,Read altitude derating setting,RUN
+Read_Software_Version,Tx,0C 20 07 80,10 00 00 56 00 00 00 00,--,Read firmware software version,RUN
+Set_Altitude_1000m,Tx,0C 20 07 80,03 00 00 17 00 00 03 E8,1000 m,Set operating altitude to 1000m,RUN
+Set_Altitude_3000m,Tx,0C 20 07 80,03 00 00 17 00 00 0B B8,3000 m,Set operating altitude to 3000m,RUN
+Set_Group_Number_5,Tx,0C 20 07 80,03 00 00 1E 00 00 00 05,5,Set module group number to 5,RUN
+Set_Addr_Mode_Dial,Tx,0C 20 07 80,03 00 00 1F 00 01 00 00,Dial,Set address mode: Dial switch (default),RUN
+Set_Addr_Mode_Auto,Tx,0C 20 07 80,03 00 00 1F 00 00 00 00,Auto,Set address mode: Automatic allocation,RUN
+Reset_AC_UV_OffGrid,Tx,0C 20 07 80,03 00 00 24 00 01 00 00,Reset,Reset AC undervoltage in off-grid mode,RUN
+Reset_DC_UV_Rectifier,Tx,0C 20 07 80,03 00 00 25 00 01 00 00,Reset,Reset DC undervoltage in rectifier mode,RUN
+Mode_Grid_Connected,Tx,0C 20 07 80,03 00 00 2F 00 00 00 00,Grid,Set mode: Grid-connected (Discharge DC->AC),RUN
+Mode_Off_Grid,Tx,0C 20 07 80,03 00 00 2F 00 01 00 00,Off-Grid,Set mode: Off-grid inverter,RUN
+Mode_Rectifier,Tx,0C 20 07 80,03 00 00 2F 00 02 00 00,Rectifier,Set mode: Rectifier (Charge AC->DC),RUN
+Power_ON,Tx,0C 20 07 80,03 00 00 30 00 00 00 00,Startup,Set module power startup (ON),RUN
+Power_OFF,Tx,0C 20 07 80,03 00 00 30 00 01 00 00,Shutdown,Set module power shutdown (OFF),RUN
+Reset_DC_Overvoltage,Tx,0C 20 07 80,03 00 00 31 00 01 00 00,Reset,Reset DC side overvoltage fault,RUN
+Reset_DC_UV_Inverter,Tx,0C 20 07 80,03 00 00 42 00 01 00 00,Reset,Reset DC undervoltage in inverter mode,RUN
+Reset_Short_Circuit,Tx,0C 20 07 80,03 00 00 44 00 01 00 00,Reset,Reset module short circuit fault,RUN
+Set_DC_Volt_500V,Tx,0C 20 07 80,03 00 00 77 00 07 A1 20,500 V,"Set DC link voltage to 500V (500,000 mV)",RUN
+Set_DC_Volt_700V,Tx,0C 20 07 80,03 00 00 77 00 0A AE 60,700 V,"Set DC link voltage to 700V (700,000 mV)",RUN
+Set_DC_Curr_8A,Tx,0C 20 07 80,03 00 00 79 00 00 1F 40,8 A,"Set DC current to +8A (8,000 mA Rectifier)",RUN
+Set_DC_Curr_Neg40A,Tx,0C 20 07 80,03 00 00 79 FF FF 63 C0,-40 A,"Set DC current to -40A (-40,000 mA Inverter)",RUN
+Set_AC_Active_Pwr_20kW,Tx,0C 20 07 80,03 00 00 80 00 01 4E 20,20000 W,"Control AC active power: 20,000 W",RUN
+Set_AC_PF_Command,Tx,0C 20 07 80,03 00 00 83 00 A1 00 00,PF Mode,Enable power factor (PF) control command,RUN
+Set_AC_React_Pwr_Cmd,Tx,0C 20 07 80,03 00 00 83 00 A2 00 00,Var Mode,Enable reactive power control command,RUN
+Allow_Phase_Error,Tx,0C 20 07 80,03 00 00 85 00 01 00 00,Allowed,Allow AC phase sequence error (default),RUN
+Disallow_Phase_Error,Tx,0C 20 07 80,03 00 00 85 00 00 00 00,Not Allowed,Disallow AC phase sequence error,RUN
+Enable_Islanding,Tx,0C 20 07 80,03 00 00 86 00 00 00 00,Enable,Enable islanding detection (default),RUN
+Disable_Islanding,Tx,0C 20 07 80,03 00 00 86 00 01 00 00,Disable,Disable islanding detection,RUN
