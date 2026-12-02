@@ -394,13 +394,14 @@ class ConstantTelemetryWorker:
 			response = self.can_driver.read_once_fromgui(
 				can_id=identifier,
 				payload=can_data,
-				timeout=timeout
+				timeout=timeout,
+				return_decoded=True
 			)
 
 			if response is None:
 				raise TimeoutError(f"{name}: No response")
 
-			res_id_hex, res_data_hex = response
+			res_id_hex, res_data_hex, decoded_data = response
 
 			tx = bytes.fromhex(can_data)
 			rx = bytes.fromhex(res_data_hex)
@@ -412,6 +413,8 @@ class ConstantTelemetryWorker:
 				or rx[2:4] != tx[2:4]
 			):
 				raise RuntimeError(f"{name}: Invalid response")
+			if decoded_data:
+				self.shared_data.update(decoded_data)
 
 			result_log.append({
 				"Name": name,
