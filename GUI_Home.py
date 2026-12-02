@@ -37,6 +37,7 @@ class bidirectional_DC_supply_app(tk.Tk):
 			"active_category": "Fixed",
 			"mode": "Fixed",
 			"control_sub_mode": "CV",
+			"active_regulation_mode": "Standby",
 			"Operation_page": "HomePage",
 			"is_running": False,
 			"set_voltage": 0.0,

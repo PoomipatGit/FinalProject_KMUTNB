@@ -340,7 +340,44 @@ class OperationPage(BasePage):
         self._build_monitor_row(readouts_container, 1, "Current:", self.dc_curr_var)
         self._build_monitor_row(readouts_container, 2, "Power:", self.dc_pwr_var)
         self._build_monitor_row(readouts_container, 3, "Efficiency:", self.dc_eff_var)
+        # Operation status indicators
+        status_frame = tk.Frame(
+            self.dc_frame,
+            bg=self.label_color
+        )
+        status_frame.pack(fill="x", padx=8, pady=(2, 5))
 
+        self._run_blink = False
+
+        # Running LED
+        self.run_led = tk.Label(
+            status_frame,
+            text="●",
+            font=("Helvetica", 14, "bold"),
+            bg=self.label_color,
+            fg="#888888"
+        )
+        self.run_led.pack(side="left")
+
+        # Running status text
+        self.run_status_lbl = tk.Label(
+            status_frame,
+            text="STANDBY",
+            font=("Helvetica", 8, "bold"),
+            bg=self.label_color,
+            fg="#AAAAAA"
+        )
+        self.run_status_lbl.pack(side="left", padx=3)
+
+        # Active regulation mode
+        self.regulation_lbl = tk.Label(
+            status_frame,
+            text="--",
+            font=("Helvetica", 10, "bold"),
+            bg=self.label_color,
+            fg="#AAAAAA"
+        )
+        self.regulation_lbl.pack(side="right")
     def setup_ac_side_monitor(self):
         """Merged Box (Row 0-1, Col 2) to display AC Side telemetry."""
         self.ac_frame = tk.Frame(self.grid_container, bg=self.label_color, bd=1, relief="solid")
@@ -1017,6 +1054,7 @@ class OperationPage(BasePage):
             self.ac_curr_var.set(f"{data.get('ac_current', 0.0):.2f} A")
             self.ac_pwr_var.set(f"{data.get('ac_power', 0.0):.2f} W")
             self.ac_freq_var.set(f"{data.get('ac_frequency', 0.0):.2f} Hz")
+            self.update_operation_indicators(data)
 
         self.after(500, self.poll_value)
 
@@ -1136,3 +1174,84 @@ class OperationPage(BasePage):
                 func()
             except ValueError as e:
                 print(f"[INPUT ERROR]: Invalid numerical input: {e}")
+
+    def update_operation_indicators(self, data):
+
+        stage = data.get("system_stage", "Standby")
+
+        regulation = data.get(
+            "active_regulation_mode", "Unknown"
+        )
+
+        # Running indicator
+        if stage == "Run":
+
+            self._run_blink = not self._run_blink
+
+            led_color = (
+                "#00FF66" if self._run_blink
+                else "#005522"
+            )
+
+            self.run_led.config(fg=led_color)
+
+            self.run_status_lbl.config(
+                text="RUNNING",
+                fg="#00FF66"
+            )
+
+        elif stage == "Ping":
+
+            self.run_led.config(fg="#00CCFF")
+
+            self.run_status_lbl.config(
+                text="PING",
+                fg="#00CCFF"
+            )
+
+        else:
+
+            self._run_blink = False
+
+            self.run_led.config(fg="#888888")
+
+            self.run_status_lbl.config(
+                text="STANDBY",
+                fg="#AAAAAA"
+            )
+
+        # Regulation mode indicator
+        if stage != "Run":
+
+            self.regulation_lbl.config(
+                text="--",
+                fg="#AAAAAA"
+            )
+
+        elif regulation == "CV":
+
+            self.regulation_lbl.config(
+                text="CV MODE",
+                fg="#00FF66"
+            )
+
+        elif regulation == "CC":
+
+            self.regulation_lbl.config(
+                text="CC MODE",
+                fg="#FFAA00"
+            )
+
+        elif regulation == "CP":
+
+            self.regulation_lbl.config(
+                text="CP MODE",
+                fg="#00CCFF"
+            )
+
+        else:
+
+            self.regulation_lbl.config(
+                text="UNKNOWN",
+                fg="#AAAAAA"
+            )

@@ -71,8 +71,12 @@ class ConstantTelemetryWorker:
 		self.can_driver = None
 		self._fixed_signature = None
 		self._fixed_cont_df = None
+		self._fixed_end_df = None
+		self._fixed_active = False
 		self._last_fixed_read = 0.0
-		self._fixed_read_interval = 0.01
+		self._fixed_read_interval = 0.1
+		self._cc_enter_ratio = 0.98
+		self._cc_exit_ratio = 0.95
 		self.can_simulator = None #simulator, remove this line when using real hardware
 
 	def start(self):
@@ -220,6 +224,19 @@ class ConstantTelemetryWorker:
 				self.shared_data["dc_power"] = round(48.05 * 5.21, 2)
 				self.shared_data["can_status"] = "Connected"
 				"""
+				fixed_cv_selected = (
+					filtered_package.get("Operation_page") == "OperationPage"
+					and filtered_package.get("mode") == "Fixed"
+					and filtered_package.get("operation_direction") == "Source"
+					and filtered_package.get("control_sub_mode") == "CV"
+				)
+
+				# Stop active operation when leaving Run or Fixed Source CV
+				if self._fixed_active and (
+					filtered_package.get("system_stage") != "Run"
+					or not fixed_cv_selected
+				):
+					self.stop_fixed_mode()
 				if filtered_package["Operation_page"] == "OperationPage":
 					self.operation_mode(filtered_package)
 
@@ -336,7 +353,7 @@ class ConstantTelemetryWorker:
 		print("Driver:", self.can_driver)
 		if pkg.get("system_stage") != "Run":
 			self._fixed_signature = signature
-			print("[CAN]: Standby - No transmission")
+			print("[CAN]: Output disabled - Monitoring only")
 			return
 
 		# Check CAN connection
@@ -345,6 +362,8 @@ class ConstantTelemetryWorker:
 			return
 		print("Starting CAN transmission")
 		# Send CAN commands
+		self._fixed_end_df = df_end.copy()
+		self._fixed_active = True
 		df_response = self.send_fixed_dataframe(df_init)
 		self._fixed_cont_df = df_cont.copy()
 		self._last_fixed_read = 0.0
@@ -352,7 +371,63 @@ class ConstantTelemetryWorker:
 		print("Transmission completed")
 		print("\n========== RESPONSE DATAFRAME ==========")
 		print(df_response.to_string(index=False))
-	def send_fixed_dataframe(self, df: pd.DataFrame,timeout=0.1) -> pd.DataFrame:
+	
+	def detect_fixed_cv_regulation(self):
+
+		if self.shared_data.get("system_stage") != "Run":
+			self.shared_data["active_regulation_mode"] = "Standby"
+			return
+
+		voltage = self.shared_data.get("dc_voltage", 0.0)
+		current = self.shared_data.get("dc_current", 0.0)
+
+		target_voltage = self.shared_data.get("target_voltage", 0.0)
+
+		limits = self.shared_data.get("limits", {})
+		current_limit = limits.get("pos_current_limit", 0.0)
+
+		previous_mode = self.shared_data.get(
+			"active_regulation_mode", "CV"
+		)
+
+		if current_limit <= 0 or target_voltage <= 0:
+			self.shared_data["active_regulation_mode"] = "Unknown"
+			return
+
+		voltage_tolerance = max(0.5, target_voltage * 0.01)
+
+		if previous_mode == "CC":
+
+			if (
+				current < current_limit * self._cc_exit_ratio
+				and abs(voltage - target_voltage) <= voltage_tolerance
+			):
+				new_mode = "CV"
+			else:
+				new_mode = "CC"
+
+		else:
+
+			if (
+				current >= current_limit * self._cc_enter_ratio
+				and voltage < target_voltage - voltage_tolerance
+			):
+				new_mode = "CC"
+
+			elif abs(voltage - target_voltage) <= voltage_tolerance:
+				new_mode = "CV"
+
+			else:
+				new_mode = "Unknown"
+
+		self.shared_data["active_regulation_mode"] = new_mode
+
+		if previous_mode != new_mode:
+			print(f"[REGULATION]: {previous_mode} -> {new_mode}")
+
+
+
+	def send_fixed_dataframe(self, df: pd.DataFrame,timeout=0.1,require_run=True) -> pd.DataFrame:
 
 		if self.can_driver is None:
 			raise RuntimeError("CAN driver not initialized")
@@ -383,7 +458,7 @@ class ConstantTelemetryWorker:
 		# Send commands
 		for index, row in tx_df.iterrows():
 
-			if self.shared_data.get("system_stage") != "Run":
+			if require_run and self.shared_data.get("system_stage") != "Run":
 				raise RuntimeError("Operation cancelled")
 
 			name = row["Name"]
@@ -512,7 +587,9 @@ class ConstantTelemetryWorker:
 
 	def fixed_continuous_reader(self):
 
-		if self.shared_data.get("system_stage") != "Run":
+		stage = self.shared_data.get("system_stage")
+
+		if stage not in ("Run", "Standby"):
 			return
 
 		if self.can_driver is None:
@@ -524,16 +601,64 @@ class ConstantTelemetryWorker:
 		if self._fixed_cont_df.empty:
 			return
 
+		# Prevent SET commands from being sent by the monitor
+		df_read = self._fixed_cont_df[
+			self._fixed_cont_df["Action"]
+			.astype(str).str.strip().str.upper() == "READ"
+		]
+
+		if df_read.empty:
+			return
+
+		# Validate that every payload is a NIUERA READ command
+		for payload in df_read["CAN Data"]:
+			data = bytes.fromhex(payload)
+
+			if len(data) != 8 or data[0] != 0x10:
+				raise ValueError("Invalid monitoring command")
+
 		now = time.monotonic()
 
-		if now - self._last_fixed_read < self._fixed_read_interval:
+		# Slower monitoring during Standby
+		interval = (
+			self._fixed_read_interval
+			if stage == "Run"
+			else 0.5
+		)
+
+		if now - self._last_fixed_read < interval:
 			return
 
 		self._last_fixed_read = now
 
 		df_response = self.send_fixed_dataframe(
-			self._fixed_cont_df
+			df_read,
+			require_run=False
+		)
+		self.detect_fixed_cv_regulation()
+
+		print(f"\n===== CONTINUOUS READ ({stage}) =====")
+		print(df_response.to_string(index=False))
+
+	def stop_fixed_mode(self):
+
+		if not self._fixed_active:
+			return
+
+		if self._fixed_end_df is None or self._fixed_end_df.empty:
+			raise RuntimeError("Missing End commands")
+
+		print("\n===== STOPPING FIXED MODE =====")
+
+		df_response = self.send_fixed_dataframe(
+			self._fixed_end_df,
+			require_run=False
 		)
 
-		print("\n===== CONTINUOUS READ =====")
+		# Reset execution state after successful shutdown
+		self._fixed_active = False
+		self._fixed_signature = None
+		self._last_fixed_read = 0.0
+
+		print("\n===== END =====")
 		print(df_response.to_string(index=False))
