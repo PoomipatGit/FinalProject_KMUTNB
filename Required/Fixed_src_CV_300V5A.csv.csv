@@ -1,0 +1,8 @@
+Name,TxRx,Identifier,CAN Data,Value,Comment,Action
+Power_OFF,TX,06 18 07 80,03 00 00 30 00 01 00 00,-,Shutdown before configuration,SET
+Mode_Rectifier,TX,06 18 07 80,03 00 00 2F 00 02 00 00,-,Set rectifier mode,SET
+Set_DC_Volt_300V,TX,06 18 07 80,03 00 00 77 00 04 93 E0,300 V,Set DC voltage,SET
+Set_DC_Curr_1A,TX,06 18 07 80,03 00 00 79 00 00 13 88,1 A,Set DC current,SET
+Power_ON,TX,06 18 07 80,03 00 00 30 00 00 00 00,-,Enable output,SET
+Read_DC_Volt_Curr,TX,06 18 07 80,10 00 00 0F 00 00 00 00,-,Monitor DC voltage and current,READ
+Read_Alarm_Status,TX,06 18 07 80,10 00 00 40 00 00 00 00,-,Monitor module alarms,READ

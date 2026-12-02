@@ -7,7 +7,7 @@ import os
 import pandas as pd
 import can
 import re
-
+from CAN_simulator import CANSimulator #dont forget to comment this off
 
 def load_driver_class(driver_path: str):
 	"""Dynamically loads CanbusProtocol from any selected driver .py file."""
@@ -53,7 +53,7 @@ VALUE_CONFIG = {
 		"package_key": "target_current",
 		"encoder": encode_current_to_can_bytes,
 	},
-	"DCA_limit": {
+	"DCA_lim": {
 			"package_key": lambda pkg: pkg["limits"]["pos_current_limit"],
 			"encoder": encode_current_to_can_bytes,
 		},
@@ -68,17 +68,44 @@ class ConstantTelemetryWorker:
 		self._last_printed_signature = None
 		self.background_warning = []
 		self.shared_data["background_warning"] = self.background_warning
+		self.can_driver = None
+		self._fixed_signature = None
+		self.can_simulator = None #simulator, remove this line when using real hardware
 
 	def start(self):
 		if self.is_running:
 			return
+		if self.can_driver is None:
+			try:
+				DriverClass = load_driver_class(
+					"canbusprotocal_niuera.py"
+				)
+
+				self.can_driver = DriverClass(
+					channel="can0",
+					bitrate=125000,
+					interface="virtual"
+				)
+
+				print("[CAN INIT] Driver initialized successfully")
+
+			except Exception as e:
+				print(f"[CAN INIT ERROR]: {e}")
+				return
 		self.is_running = True
 		self.thread = threading.Thread(target=self._run_loop, daemon=True)
 		self.thread.start()
 		print("[GATEWAY]: Constant background worker started.")
 
+		if self.can_driver.interface == "virtual":#dont have to remove
+			self.can_simulator = CANSimulator(channel="test")
+			self.can_simulator.start()
+
 	def stop(self):
 		self.is_running = False
+		if self.can_simulator is not None:#for simulator
+			self.can_simulator.stop()
+			self.can_simulator = None
 
 	def _run_loop(self):
 		while self.is_running:
@@ -104,7 +131,12 @@ class ConstantTelemetryWorker:
 									self.can_driver = DriverClass(
 										channel=cfg.get("interface", "can0"),
 										bitrate=int(cfg.get("baudrate_kbps", 250)) * 1000,
+										interface="virtual"#socketcan
 									)
+									print("[CAN INIT] Driver initialized successfully")
+									print("[CAN INIT] Driver object:", self.can_driver)
+									print("[CAN INIT] Interface:", self.can_driver.interface)
+									self._fixed_signature = None
 									self.shared_data["can_config_feedback"] = f"Loaded driver: {os.path.basename(drv_file)}"
 								except Exception as e:
 									self.shared_data["can_config_feedback"] = f"Driver load failed: {e}"
@@ -236,29 +268,137 @@ class ConstantTelemetryWorker:
 
 		seq_path = pkg.get("active_sequence_csv", "")
 		if os.path.basename(str(seq_path)) != expected_file:
-			if os.path.basename(str(seq_path)) != expected_file:
-				warn_msg = f"Expected '{expected_file}', got '{os.path.basename(str(seq_path))}'. Reassigning to '{expected_file}'."
-				print(f"[WARNING]: {warn_msg}")
-				self.background_warning.append(warn_msg)
-				seq_path = expected_path
-				pkg["active_sequence_csv"] = seq_path
-				self.shared_data["active_sequence_csv"] = seq_path
+			warn_msg = f"Expected '{expected_file}', got '{os.path.basename(str(seq_path))}'. Reassigning to '{expected_file}'."
+			print(f"[WARNING]: {warn_msg}")
+			self.background_warning.append(warn_msg)
+			seq_path = expected_path
+			pkg["active_sequence_csv"] = seq_path
+			self.shared_data["active_sequence_csv"] = seq_path
 
 		if not os.path.exists(seq_path):
 			warn_msg = f"Sequence file '{seq_path}' does not exist!"
 			print(f"[WARNING]: {warn_msg}")
 			self.background_warning.append(warn_msg)
 			return
+		signature = (
+			seq_path,
+			pkg.get("target_voltage"),
+			pkg.get("limits", {}).get("pos_current_limit"),
+			pkg.get("system_stage")
+		)
 
+		if signature == self._fixed_signature:
+			return
+
+		self._fixed_signature = signature
+
+		# Read original CSV
 		df_seq = pd.read_csv(seq_path)
+
+		print("\n========== ORIGINAL DATAFRAME ==========")
+		print(df_seq.to_string(index=False))
+
+		# Fill DataFrame
 		try:
 			df_filled = self.df_filler_fixed(df_seq, pkg)
+
 		except (ValueError, TypeError, KeyError, OverflowError) as e:
 			warn_msg = f"Sequence preparation failed: {e}"
 			print(f"[WARNING]: {warn_msg}")
-			self.background_warning.append(warn_msg)	
+			self.background_warning.append(warn_msg)
+			return
+
+		print("\n========== FILLED DATAFRAME ==========")
 		print(df_filled.to_string(index=False))
 
+		# Check system stage before sending
+		print("Stage:", pkg.get("system_stage"))
+		print("Driver:", self.can_driver)
+		if pkg.get("system_stage") != "Run":
+			print("[CAN]: Standby - No transmission")
+			return
+
+		# Check CAN connection
+		if self.can_driver is None:
+			print("[CAN]: Driver not initialized")
+			return
+		print("Starting CAN transmission")
+		# Send CAN commands
+		df_response = self.send_fixed_dataframe(df_filled)
+		print("Transmission completed")
+		print("\n========== RESPONSE DATAFRAME ==========")
+		print(df_response.to_string(index=False))
+	def send_fixed_dataframe(self, df: pd.DataFrame,timeout=0.1) -> pd.DataFrame:
+
+		if self.can_driver is None:
+			raise RuntimeError("CAN driver not initialized")
+
+		result_log = []
+
+		# Filter TX commands
+		tx_df = df[
+			df["TxRx"].astype(str).str.strip().str.upper() == "TX"
+		]
+
+		if tx_df.empty:
+			raise ValueError("No TX commands found")
+
+		# Validate all commands before transmission
+		for index, row in tx_df.iterrows():
+
+			identifier = int(
+				str(row["Identifier"]).replace(" ", ""), 16
+			)
+
+			if not 0 <= identifier <= 0x1FFFFFFF:
+				raise ValueError(f"Invalid identifier at row {index}")
+
+			if len(bytes.fromhex(row["CAN Data"])) != 8:
+				raise ValueError(f"Invalid payload at row {index}")
+
+		# Send commands
+		for index, row in tx_df.iterrows():
+
+			if self.shared_data.get("system_stage") != "Run":
+				raise RuntimeError("Operation cancelled")
+
+			name = row["Name"]
+			identifier = row["Identifier"]
+			can_data = row["CAN Data"]
+
+			# Call function from canbusprotocal_niuera.py
+			response = self.can_driver.read_once_fromgui(
+				can_id=identifier,
+				payload=can_data,
+				timeout=timeout
+			)
+
+			if response is None:
+				raise TimeoutError(f"{name}: No response")
+
+			res_id_hex, res_data_hex = response
+
+			tx = bytes.fromhex(can_data)
+			rx = bytes.fromhex(res_data_hex)
+
+			if (
+				len(rx) != 8
+				or rx[0] != 0x42
+				or rx[1] != 0xF0
+				or rx[2:4] != tx[2:4]
+			):
+				raise RuntimeError(f"{name}: Invalid response")
+
+			result_log.append({
+				"Name": name,
+				"Identifier": identifier,
+				"CAN Data": can_data,
+				"Response ID": res_id_hex,
+				"Response Data": res_data_hex,
+				"Status": "SUCCESS"
+			})
+
+		return pd.DataFrame(result_log)
 	def _handle_fixed_source_cc(self, pkg: dict):
 		# Implement logic for Fixed CC Source
 		pass

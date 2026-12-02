@@ -7,19 +7,35 @@ import pandas as pd
 import threading
 
 class CanbusProtocol:
-    def __init__(self):
-        #ตั้งค่า bus
-        print(f"Setting up CAN bus...")
-        """
-        os.system(f"sudo ip link set can0 down")
-        os.system(f"sudo ip link set can0 type can bitrate 125000")
-        os.system(f"sudo ip link set can0 up")
-        self.bus = can.interface.Bus(channel='can0', bustype='socketcan')
-        """
-        self.bus = can.interface.Bus(interface='virtual', channel='test', receive_own_messages=True)
-        print(f"CAN bus setup complete.")
-        
+    def __init__(self, channel="can0", bitrate=125000,interface="virtual"):
+
+        print("Setting up CAN bus...")
+
+        self.interface = interface
+        self.channel = channel
+        self.bitrate = bitrate
+
+        if interface == "virtual":
+
+            self.bus = can.interface.Bus(
+                interface="virtual",
+                channel="test",
+                receive_own_messages=True
+            )
+
+        elif interface == "socketcan":
+
+            self.bus = can.interface.Bus(
+                interface="socketcan",
+                channel=channel
+            )
+
+        else:
+            raise ValueError("Unsupported CAN interface")
+
         self.is_running = False
+
+        print(f"CAN bus setup complete: {interface}")
 
     def set_filter(self,can_id): # can id ของ send ที่ต้องการรับ response เช่น 0x06180780
         bin_str = f"{can_id:029b}"
@@ -119,6 +135,9 @@ class CanbusProtocol:
             while self.bus.recv(timeout=0) is not None:
                 pass
             self.send_raw_frame(can_id, payload)
+            print(f"[SENT] ID: {can_id:08X} | "
+                f"Data: {' '.join(f'{b:02X}' for b in payload)}",
+                flush=True)
             data_hex_str = " ".join(f"{b:02X}" for b in payload)
             print(f"-> Sent Request: ID: {hex(can_id)} Data: {data_hex_str}")
             
@@ -473,7 +492,8 @@ class CanbusProtocol:
         
     def close(self):
         self.bus.shutdown()
-    
+    def shutdown(self):
+        self.close()
 if __name__ == "__main__":
     protocol = CanbusProtocol()
     #protocol.message_sendandres_loop_frombits(protno_hex=0x061, ptp=1, dstaddr_hex=0x00, srcaddr_hex=0xF0, group_oct=0o0, 

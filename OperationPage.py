@@ -1062,7 +1062,7 @@ class OperationPage(BasePage):
         return {
             "operation_direction": direction,
             "system_stage": stage,
-            "is_running": (stage == "Output"),
+            "is_running": (stage == "Run"),
             "active_sequence_csv": self.active_sequence_path,
             "sequence_file_exists": bool(
                 self.active_sequence_path and os.path.exists(self.active_sequence_path)

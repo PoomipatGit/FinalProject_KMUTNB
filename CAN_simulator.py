@@ -1,0 +1,222 @@
+
+import can
+import threading
+
+
+class CANSimulator:
+
+    def __init__(self, channel="test"):
+
+        self.bus = can.interface.Bus(
+            interface="virtual",
+            channel=channel,
+            receive_own_messages=False
+        )
+
+        self.is_running = False
+        self.thread = None
+
+        # Simulated module parameters
+        self.target_voltage = 0.0
+        self.current_limit = 0.0
+        self.output_enabled = False
+        self.working_mode = 0
+        self.alarm_status = 0
+
+        # Simulated resistive load
+        self.load_resistance = 100.0
+
+    def start(self):
+
+        if self.is_running:
+            return
+
+        self.is_running = True
+
+        self.thread = threading.Thread(
+            target=self._run_loop,
+            daemon=True
+        )
+
+        self.thread.start()
+
+        print("[SIMULATOR]: Virtual NIUERA module started")
+
+    def _run_loop(self):
+
+        while self.is_running:
+
+            msg = self.bus.recv(timeout=0.1)
+
+            if msg is None:
+                continue
+
+            if not msg.is_extended_id:
+                continue
+
+            if msg.arbitration_id != 0x06180780:
+                continue
+
+            if len(msg.data) != 8:
+                continue
+
+            self.process_message(msg)
+
+    def process_message(self, msg):
+
+        data = msg.data
+
+        function_code = data[0]
+
+        register = int.from_bytes(
+            data[2:4], byteorder="big"
+        )
+
+        value = int.from_bytes(
+            data[4:8], byteorder="big"
+        )
+
+        response_data = bytes(data[4:8])
+
+        print(
+            f"[SIMULATOR RX] ID: {msg.arbitration_id:08X}"
+            f" | Data: {data.hex(' ').upper()}"
+        )
+
+        # SET commands
+        if function_code == 0x03:
+
+            if register == 0x002F:
+
+                self.working_mode = value
+
+            elif register == 0x0030:
+
+                self.output_enabled = (value == 0)
+
+                print(
+                    "[SIMULATOR]: Output",
+                    "ON" if self.output_enabled else "OFF"
+                )
+
+            elif register == 0x0077:
+
+                self.target_voltage = value / 1000
+
+                print(
+                    f"[SIMULATOR]: Target voltage = "
+                    f"{self.target_voltage} V"
+                )
+
+            elif register == 0x0079:
+
+                self.current_limit = int.from_bytes(
+                    data[4:8],
+                    byteorder="big",
+                    signed=True
+                ) / 1000
+
+                print(
+                    f"[SIMULATOR]: Current limit = "
+                    f"{self.current_limit} A"
+                )
+
+        # READ commands
+        elif function_code == 0x10:
+
+            if register == 0x000F:
+
+                voltage, current = self.get_dc_output()
+
+                voltage_bytes = round(
+                    voltage * 10
+                ).to_bytes(2, "big")
+
+                current_bytes = round(
+                    current * 100
+                ).to_bytes(2, "big", signed=True)
+
+                response_data = voltage_bytes + current_bytes
+
+            elif register == 0x0040:
+
+                response_data = self.alarm_status.to_bytes(
+                    4, "big"
+                )
+
+            elif register in (0x0001, 0x0002, 0x0003):
+
+                # AC phase voltage: 230 V
+                # AC phase current: simulated 2 A
+
+                response_data = (
+                    (2300).to_bytes(2, "big")
+                    + (200).to_bytes(2, "big", signed=True)
+                )
+
+            elif register == 0x000A:
+
+                # AC frequency: 50 Hz
+                response_data = (50000).to_bytes(4, "big")
+
+            elif register == 0x000B:
+
+                # Ambient temperature: 30 degrees C
+                response_data = (30000).to_bytes(4, "big")
+
+            else:
+
+                self.send_response(register, bytes(4), status=0xF1)
+                return
+
+        else:
+            return
+
+        self.send_response(register, response_data)
+
+    def get_dc_output(self):
+
+        if not self.output_enabled:
+            return 0.0, 0.0
+
+        # Simplified CV operation with current limiting
+        current = min(
+            self.target_voltage / self.load_resistance,
+            max(0.0, self.current_limit)
+        )
+
+        voltage = current * self.load_resistance
+
+        return voltage, current
+
+    def send_response(self, register, response_data, status=0xF0):
+
+        payload = (
+            bytes([0x42, status])
+            + register.to_bytes(2, "big")
+            + response_data
+        )
+
+        msg = can.Message(
+            arbitration_id=0x061F8000,
+            data=payload,
+            is_extended_id=True
+        )
+
+        self.bus.send(msg)
+
+        print(
+            f"[SIMULATOR TX] ID: {msg.arbitration_id:08X}"
+            f" | Data: {payload.hex(' ').upper()}"
+        )
+
+    def stop(self):
+
+        self.is_running = False
+
+        if self.thread is not None:
+            self.thread.join(timeout=1.0)
+
+        self.bus.shutdown()
+
+        print("[SIMULATOR]: Stopped")
