@@ -78,6 +78,14 @@ class ConstantTelemetryWorker:
 		self._cc_enter_ratio = 0.98
 		self._cc_exit_ratio = 0.95
 		self.can_simulator = None #simulator, remove this line when using real hardware
+		# Safety shutdown control
+		self._shutdown_requested = threading.Event()
+		self._shutdown_finished = threading.Event()
+		self._shutdown_success = False
+
+		self.shared_data["shutdown_status"] = "Idle"
+		self.shared_data["fault_latched"] = False
+		self.shared_data["fault_reason"] = ""
 
 	def start(self):
 		if self.is_running:
@@ -109,13 +117,46 @@ class ConstantTelemetryWorker:
 			self.can_simulator.start()
 
 	def stop(self):
-		self.is_running = False
-		if self.can_simulator is not None:#for simulator
+
+		self.request_safe_shutdown()
+
+		# Wait for the background worker
+		finished = self._shutdown_finished.wait(timeout=3.0)
+
+		if not finished:
+			self.shared_data["fault_latched"] = True
+			self.shared_data["fault_reason"] = "Shutdown timeout"
+			self.shared_data["shutdown_status"] = "Failed"
+
+			print("[SAFETY]: Shutdown timeout")
+			print("[SAFETY]: Output status unconfirmed")
+
+			return False
+
+		if not self._shutdown_success:
+			return False
+
+		if self.thread is not None:
+			self.thread.join(timeout=1.0)
+
+			if self.thread.is_alive():
+				return False
+
+		if self.can_simulator is not None:
 			self.can_simulator.stop()
-			self.can_simulator = None
+
+		if self.can_driver is not None:
+			self.can_driver.shutdown()
+
+		print("[SAFETY]: Worker stopped")
+
+		return True
 
 	def _run_loop(self):
 		while self.is_running:
+			if self._shutdown_requested.is_set():
+				self.process_safe_shutdown()
+				break
 			try:
 				t_start = time.time()
 
@@ -662,3 +703,87 @@ class ConstantTelemetryWorker:
 
 		print("\n===== END =====")
 		print(df_response.to_string(index=False))
+	
+	def safe_power_off(self):
+
+		if self.can_driver is None:
+			raise RuntimeError("CAN driver not initialized")
+
+		print("[SAFETY]: Sending Power OFF")
+
+		response = self.can_driver.read_once_fromgui(
+			can_id="06 18 07 80",
+			payload="03 00 00 30 00 01 00 00",
+			timeout=0.5
+		)
+
+		if response is None:
+			raise TimeoutError("Power OFF: No response")
+
+		res_id_hex, res_data_hex = response
+
+		# Validate exact response identifier
+		if int(res_id_hex, 16) != 0x061F8000:
+			raise RuntimeError("Invalid shutdown response ID")
+
+		# Validate exact response payload
+		expected = bytes.fromhex(
+			"42 F0 00 30 00 01 00 00"
+		)
+
+		if bytes.fromhex(res_data_hex) != expected:
+			raise RuntimeError("Invalid shutdown acknowledgement")
+
+		self._fixed_active = False
+		self._fixed_signature = None
+		self._last_fixed_read = 0.0
+
+		self.shared_data["active_regulation_mode"] = "Standby"
+
+		print("[SAFETY]: Power OFF acknowledged")
+	def request_safe_shutdown(self):
+
+			if self._shutdown_requested.is_set():
+				return
+
+			self._shutdown_finished.clear()
+			self._shutdown_success = False
+
+			self.shared_data["shutdown_status"] = "Requested"
+			self.shared_data["system_stage"] = "Standby"
+			self.shared_data["is_running"] = False
+
+			self._shutdown_requested.set()
+
+			print("[SAFETY]: Shutdown requested")
+
+	def process_safe_shutdown(self):
+
+		self.shared_data["shutdown_status"] = "In Progress"
+
+		try:
+
+			print("[SAFETY]: Executing shutdown")
+
+			self.safe_power_off()
+
+			self._shutdown_success = True
+			self.shared_data["shutdown_status"] = "Acknowledged"
+
+			print("[SAFETY]: Power OFF acknowledged")
+
+		except Exception as e:
+
+			self._shutdown_success = False
+
+			self.shared_data["shutdown_status"] = "Failed"
+			self.shared_data["fault_latched"] = True
+			self.shared_data["fault_reason"] = str(e)
+
+			print(f"[SAFETY]: Shutdown failed: {e}")
+			print("[SAFETY]: Output status unconfirmed")
+
+		finally:
+
+			self.is_running = False
+			self._shutdown_finished.set()
