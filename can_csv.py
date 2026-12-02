@@ -33,6 +33,11 @@ class CSVLogger:
             row_count = 0
             for row in csv_reader:
                 row_count += 1
+                row = {
+                    key.strip().lower().replace(" ", "_"): value
+                    for key, value in row.items()
+                    if key is not None
+                }
                 # 1. กรองและดึงข้อมูลใส่ตัวแปรแต่ละตัว
                 Name_csv = row.get("name") if row.get("name") and row.get("name").strip() != "" else "-"
                 TxRx_csv = row.get("txrx") if row.get("txrx") and row.get("txrx").strip() != "" else "-"
@@ -345,35 +350,26 @@ class CSVLogger:
     def complete_loop_read_fromgui(self,file_path=None, interval=0.1, timeout=1.0): #วนลูปทั้งไฟล์ csv และส่ง can message ตามลำดับ
             df = self.split_timeandvalue(self.readcsv_to_df(file_path))
             return self.loop_read_commands_from_df(df, interval=interval, timeout=timeout)
-    #--------แก้ไข--------------------------------------------------------------------------------------------
-    def save_row(self, data_dict):
-        # เปิดไฟล์เพื่อสร้างหัวตาราง (Header) ไว้ตั้งแต่เริ่มต้นโปรแกรม
-        with open(self.filepath, mode="w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            writer.writerow(
-                ["Timestamp", "Identifier", "Data_hex", "Data_dec", "Comment"]
-            )
-        """ฟังก์ชันสำหรับเขียนข้อมูลลงไฟล์ CSV ทีละ 1 แถว (Append mode)"""
-        with open(self.filepath, mode="a", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            writer.writerow([
-                data_dict.get("timestamp", time.strftime("%Y-%m-%d %H:%M:%S")),
-                data_dict.get("identifier", ""),
-                data_dict.get("data_hex", ""),
-                data_dict.get("data_dec", 0.0),
-                data_dict.get("comment", ""),
-            ])
-        print("บันทึกข้อมูลลงไฟล์ CSV เรียบร้อยแล้วครับ!")
-
+        
+    def complete_Fixed_src_CV(self,file_path=r"C:\Users\nutta\OneDrive\เดสก์ท็อป\ARM\year 3.2\CAN BUS\FinalProject_KMUTNB\Required\Fixed_src_CV.csv", interval=0.1, timeout=1.0): #วนลูปทั้งไฟล์ csv และส่ง can message ตามลำดับ
+                df = self.split_timeandvalue(self.readcsv_to_df(file_path))
+                return self.loop_read_commands_from_df(df, interval=interval, timeout=timeout)
+            
+    #def complete_Fixed_src_CV(self,file_path=r"C:\Users\nutta\OneDrive\เดสก์ท็อป\ARM\year 3.2\CAN BUS\FinalProject_KMUTNB\Required\Fixed_src_CV.csv", interval=0.1, timeout=1.0): #วนลูปทั้งไฟล์ csv และส่ง can message ตามลำดับ
+#                df = self.split_timeandvalue(self.readcsv_to_df(file_path))
+#                return self.loop_read_commands_from_df(df, interval=interval, timeout=timeout)
 # ==========================================
 # ตัวอย่างวิธีเรียกใช้งาน
 # ==========================================
 if __name__ == "__main__":
 
     logger = CSVLogger(r"C:\Users\nutta\OneDrive\เดสก์ท็อป\ARM\year 3.2\CAN BUS\Set and read DC Volt list.csv") #ตัวแปรของ init
-
+    logger2 = CSVLogger()
     # 2. เรียกใช้งานโดยใช้ self.filepath จากตัว logger ได้เลย (เพราะอยู่ในโฟลเดอร์เดียวกัน)
     #
     #logger.readcsv_to_df()
-    t = logger.complete_loop_read_fromgui(file_path=logger.filepath, interval=0.1, timeout=0.1)
-    t.join()
+    #t = logger.complete_loop_read_fromgui(file_path=logger.filepath,interval=0.1,timeout=0.1)
+    #t = logger2.complete_Fixed_src_CV(interval=0.1,timeout=0.1)
+    #t.join()
+    
+#ตอนนี้อ่านเวลา ต้องมี _s , รับตัวอักษรใน Value ไม่ได้ , ทำฟังก์ชั่นแต่ละตัวเพิ่มพวก fixed cv ,...

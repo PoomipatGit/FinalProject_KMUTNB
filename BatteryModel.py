@@ -77,6 +77,6 @@ class BatteryModel:
             return None
         
         
-if __name__ == "__main__":     
-    Battery = BatteryModel()
-    Battery.readnget_battery_prm(r"C:\Users\nutta\OneDrive\เดสก์ท็อป\ARM\year 3.2\CAN BUS\FinalProject_KMUTNB\ถ่านตรากบ.json")
+#if __name__ == "__main__":     
+    #Battery = BatteryModel()
+    #Battery.readnget_battery_prm(r"C:\Users\nutta\OneDrive\เดสก์ท็อป\ARM\year 3.2\CAN BUS\FinalProject_KMUTNB\ถ่านตรากบ.json")
