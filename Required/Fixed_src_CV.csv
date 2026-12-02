@@ -1,8 +1,9 @@
-Name,TxRx,Identifier,CAN Data,Value,Comment,Action
-Power_OFF,TX,06 18 07 80,03 00 00 30 00 01 00 00,-,Shutdown before configuration,SET
-Mode_Rectifier,TX,06 18 07 80,03 00 00 2F 00 02 00 00,-,Set rectifier mode,SET
-Set_DC_Volt_300V,TX,06 18 07 80,03 00 00 77 xx xx xx xx,DCV,Set DC voltage,SET
-Set_DC_Curr_1A,TX,06 18 07 80,03 00 00 79 xx xx xx xx,DCA_lim,Set DC current,SET
-Power_ON,TX,06 18 07 80,03 00 00 30 00 00 00 00,-,Enable output,SET
-Read_DC_Volt_Curr,TX,06 18 07 80,10 00 00 0F 00 00 00 00,-,Monitor DC voltage and current,READ
-Read_Alarm_Status,TX,06 18 07 80,10 00 00 40 00 00 00 00,-,Monitor module alarms,READ
+Name,TxRx,Identifier,CAN Data,Value,Comment,Action,Execution
+Power_OFF,TX,06 18 07 80,03 00 00 30 00 01 00 00,-,Shutdown before configuration,SET,Init
+Mode_Rectifier,TX,06 18 07 80,03 00 00 2F 00 02 00 00,-,Set rectifier mode,SET,Init
+Set_DC_Volt_300V,TX,06 18 07 80,03 00 00 77 xx xx xx xx,DCV,Set DC voltage,SET,Init
+Set_DC_Curr_1A,TX,06 18 07 80,03 00 00 79 xx xx xx xx,DCA_lim,Set DC current,SET,Init
+Power_ON,TX,06 18 07 80,03 00 00 30 00 00 00 00,-,Enable output,SET,Init
+Read_DC_Volt_Curr,TX,06 18 07 80,10 00 00 0F 00 00 00 00,-,Monitor DC voltage and current,READ,Continuous
+Read_Alarm_Status,TX,06 18 07 80,10 00 00 40 00 00 00 00,-,Monitor module alarms,READ,Continuous
+Power_OFF,TX,06 18 07 80,03 00 00 30 00 01 00 00,-,Shutdown before configuration,SET,End

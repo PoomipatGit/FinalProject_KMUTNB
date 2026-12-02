@@ -70,6 +70,9 @@ class ConstantTelemetryWorker:
 		self.shared_data["background_warning"] = self.background_warning
 		self.can_driver = None
 		self._fixed_signature = None
+		self._fixed_cont_df = None
+		self._last_fixed_read = 0.0
+		self._fixed_read_interval = 0.01
 		self.can_simulator = None #simulator, remove this line when using real hardware
 
 	def start(self):
@@ -288,9 +291,8 @@ class ConstantTelemetryWorker:
 		)
 
 		if signature == self._fixed_signature:
+			self.fixed_continuous_reader()
 			return
-
-		self._fixed_signature = signature
 
 		# Read original CSV
 		df_seq = pd.read_csv(seq_path)
@@ -301,7 +303,25 @@ class ConstantTelemetryWorker:
 		# Fill DataFrame
 		try:
 			df_filled = self.df_filler_fixed(df_seq, pkg)
+			df_init = df_filled[
+				df_filled["Execution"] == "Init"
+			].copy()
 
+			df_cont = df_filled[
+				df_filled["Execution"] == "Continuous"
+			].copy()
+
+			df_end = df_filled[
+				df_filled["Execution"] == "End"
+			].copy()
+			print("\n===== INIT =====")
+			print(df_init.to_string(index=False))
+
+			print("\n===== CONTINUOUS =====")
+			print(df_cont.to_string(index=False))
+
+			print("\n===== END =====")
+			print(df_end.to_string(index=False))
 		except (ValueError, TypeError, KeyError, OverflowError) as e:
 			warn_msg = f"Sequence preparation failed: {e}"
 			print(f"[WARNING]: {warn_msg}")
@@ -315,6 +335,7 @@ class ConstantTelemetryWorker:
 		print("Stage:", pkg.get("system_stage"))
 		print("Driver:", self.can_driver)
 		if pkg.get("system_stage") != "Run":
+			self._fixed_signature = signature
 			print("[CAN]: Standby - No transmission")
 			return
 
@@ -324,7 +345,10 @@ class ConstantTelemetryWorker:
 			return
 		print("Starting CAN transmission")
 		# Send CAN commands
-		df_response = self.send_fixed_dataframe(df_filled)
+		df_response = self.send_fixed_dataframe(df_init)
+		self._fixed_cont_df = df_cont.copy()
+		self._last_fixed_read = 0.0
+		self._fixed_signature = signature  # Missing line
 		print("Transmission completed")
 		print("\n========== RESPONSE DATAFRAME ==========")
 		print(df_response.to_string(index=False))
@@ -482,3 +506,31 @@ class ConstantTelemetryWorker:
 	def automaic_reader(self, file_path: str) -> pd.DataFrame:
 		"""from read command dataframe, send and take reply"""
 		pass
+
+	def fixed_continuous_reader(self):
+
+		if self.shared_data.get("system_stage") != "Run":
+			return
+
+		if self.can_driver is None:
+			return
+
+		if self._fixed_cont_df is None:
+			return
+
+		if self._fixed_cont_df.empty:
+			return
+
+		now = time.monotonic()
+
+		if now - self._last_fixed_read < self._fixed_read_interval:
+			return
+
+		self._last_fixed_read = now
+
+		df_response = self.send_fixed_dataframe(
+			self._fixed_cont_df
+		)
+
+		print("\n===== CONTINUOUS READ =====")
+		print(df_response.to_string(index=False))
