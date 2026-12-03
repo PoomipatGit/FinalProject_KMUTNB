@@ -1,9 +1,13 @@
 import json
 import os
+import time
+from collections import deque
 import tkinter as tk
 from tkinter import ttk, filedialog
 
-from matplotlib import category
+from matplotlib.figure import Figure
+from matplotlib.ticker import MultipleLocator
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from basePage import BasePage
 import Filemanager
 
@@ -129,6 +133,7 @@ class OperationPage(BasePage):
         self.update_mode_sequence("Fixed")
         self.apply_parameters()
         self.poll_value()
+        self.update_time_series_plot()
 
     def tkraise(self, *args, **kwargs):
         """Reloads latest limit parameters whenever this page is brought to front."""
@@ -201,7 +206,7 @@ class OperationPage(BasePage):
 
         self.stage_dropdown = ttk.Combobox(
             self.stage_container, textvariable=self.system_stage_var,
-            values=["Output", "Ping", "Standby"], state="readonly",
+            values=["Run", "Ping", "Standby"], state="readonly",
             width=9, font=("Helvetica", 8, "bold")
         )
         self.stage_dropdown.grid(row=1, column=2, sticky="w", pady=(1, 2))
@@ -264,10 +269,21 @@ class OperationPage(BasePage):
         self.sub_mode_dropdown.grid(row=1, column=1, padx=2, pady=1, sticky="w")
         self.sub_mode_dropdown.bind("<<ComboboxSelected>>", self.on_sub_mode_change)
 
-        # Bottom Sequence Button
+                # Bottom Config and Update Buttons
+        self.seq_btn_frame = tk.Frame(
+            self.ctrl_frame, bg=self.label_color
+        )
+        self.seq_btn_frame.pack(
+            side="bottom", fill="x", padx=6, pady=(1, 3)
+        )
+
+        self.seq_btn_frame.columnconfigure(0, weight=1, uniform="seq")
+        self.seq_btn_frame.columnconfigure(1, weight=1, uniform="seq")
+
+        # Config Button
         self.btn_seq = tk.Button(
-            self.ctrl_frame,
-            text="Sequence Config",
+            self.seq_btn_frame,
+            text="Config",
             font=("Helvetica", 8, "bold"),
             bg=self.button_color,
             fg="#FFFFFF",
@@ -279,7 +295,28 @@ class OperationPage(BasePage):
             cursor="hand2",
             command=self.open_sequence_config
         )
-        self.btn_seq.pack(side="bottom", fill="x", padx=6, pady=(1, 3))
+        self.btn_seq.grid(
+            row=0, column=0, sticky="ew", padx=(0, 2)
+        )
+
+        # Update Button
+        self.btn_update = tk.Button(
+            self.seq_btn_frame,
+            text="Update",
+            font=("Helvetica", 8, "bold"),
+            bg=self.button_color,
+            fg="#FFFFFF",
+            activebackground=self.accent_color,
+            activeforeground="#FFFFFF",
+            relief="groove",
+            bd=1,
+            pady=1,
+            cursor="hand2",
+            command=self.apply_parameters
+        )
+        self.btn_update.grid(
+            row=0, column=1, sticky="ew", padx=(2, 0)
+        )
 
         # Dynamic Form Container
         self.form_container = tk.Frame(self.ctrl_frame, bg=self.label_color)
@@ -308,7 +345,44 @@ class OperationPage(BasePage):
         self._build_monitor_row(readouts_container, 1, "Current:", self.dc_curr_var)
         self._build_monitor_row(readouts_container, 2, "Power:", self.dc_pwr_var)
         self._build_monitor_row(readouts_container, 3, "Efficiency:", self.dc_eff_var)
+        # Operation status indicators
+        status_frame = tk.Frame(
+            self.dc_frame,
+            bg=self.label_color
+        )
+        status_frame.pack(fill="x", padx=8, pady=(2, 5))
 
+        self._run_blink = False
+
+        # Running LED
+        self.run_led = tk.Label(
+            status_frame,
+            text="●",
+            font=("Helvetica", 14, "bold"),
+            bg=self.label_color,
+            fg="#888888"
+        )
+        self.run_led.pack(side="left")
+
+        # Running status text
+        self.run_status_lbl = tk.Label(
+            status_frame,
+            text="STANDBY",
+            font=("Helvetica", 8, "bold"),
+            bg=self.label_color,
+            fg="#AAAAAA"
+        )
+        self.run_status_lbl.pack(side="left", padx=3)
+
+        # Active regulation mode
+        self.regulation_lbl = tk.Label(
+            status_frame,
+            text="--",
+            font=("Helvetica", 10, "bold"),
+            bg=self.label_color,
+            fg="#AAAAAA"
+        )
+        self.regulation_lbl.pack(side="right")
     def setup_ac_side_monitor(self):
         """Merged Box (Row 0-1, Col 2) to display AC Side telemetry."""
         self.ac_frame = tk.Frame(self.grid_container, bg=self.label_color, bd=1, relief="solid")
@@ -413,17 +487,128 @@ class OperationPage(BasePage):
     # =========================================================================
 
     def setup_time_series_plot(self):
+        # สร้างกรอบหลักสำหรับวางกราฟ Time-Series (Row 2-4, Col 0-2)
         self.plot_container = tk.Frame(self.grid_container, bg="#000000", bd=1, relief="solid")
         self.plot_container.grid(row=2, column=0, rowspan=3, columnspan=3, sticky="nsew", padx=2, pady=2)
 
-        self.plot_placeholder_lbl = tk.Label(
-            self.plot_container,
-            text="[ Time-Series Plot Area ]",
-            font=("Helvetica", 11, "bold"),
-            bg="#000000",
-            fg="#888888"
+        # แถบด้านบนสำหรับวาง Dropdown เลือกแสดงผล (Both / Voltage / Current)
+        plot_header = tk.Frame(self.plot_container, bg="#0B1A24")
+        plot_header.pack(side="top", fill="x", padx=2, pady=(2, 0))
+
+        tk.Label(
+            plot_header, text="Display:", font=("Helvetica", 8, "bold"),
+            bg="#0B1A24", fg="#A0C4DF"
+        ).pack(side="left", padx=(6, 4), pady=2)
+
+        self.plot_signal_var = tk.StringVar(value="Both (V & A)")
+        self.plot_signal_combo = ttk.Combobox(
+            plot_header,
+            textvariable=self.plot_signal_var,
+            values=["Both (V & A)", "Voltage (V)", "Current (A)"],
+            state="readonly",
+            width=14,
+            font=("Helvetica", 8, "bold")
         )
-        self.plot_placeholder_lbl.pack(expand=True)
+        self.plot_signal_combo.pack(side="left", pady=2)
+        # ผูกอีเวนต์เมื่อเปลี่ยนค่าใน Dropdown ให้สลับเส้นกราฟทันที
+        self.plot_signal_combo.bind("<<ComboboxSelected>>", self.on_plot_signal_change)
+
+        # ใช้ deque(maxlen=1000) เก็บเวลา แรงดัน และกระแสย้อนหลังสูงสุด 1000 จุด (~100 วินาที ที่ 100ms)
+        # โดยตัดค่าเก่าสุดทิ้งอัตโนมัติเมื่อข้อมูลเกิน 1000 จุด (Sliding Window)
+        self.plot_has_started = False
+        self.plot_start_time = None
+        self.plot_time_buf = deque(maxlen=1000)
+        self.plot_volt_buf = deque(maxlen=1000)
+        self.plot_curr_buf = deque(maxlen=1000)
+
+        # สร้าง Figure และกราฟแบบ 2 แกนตั้ง (twinx) แยกสเกลซ้าย=Voltage (V), ขวา=Current (A)
+        self.ts_fig = Figure(figsize=(6.2, 2.8), dpi=100, facecolor="#000000")
+        self.ts_ax_v = self.ts_fig.add_subplot(111)
+        self.ts_ax_v.set_facecolor("#0A0F14")
+        self.ts_ax_i = self.ts_ax_v.twinx()
+
+        # ตั้งค่าเส้นกริด สีแกน และขนาดตัวอักษร
+        self.ts_ax_v.grid(True, color="#1E3A4C", linestyle="--", linewidth=0.5, alpha=0.7)
+        self.ts_ax_v.set_xlabel("Time (s)", color="#A0C4DF", fontsize=8)
+        self.ts_ax_v.set_ylabel("Voltage (V)", color="#FFCC00", fontsize=8)
+        self.ts_ax_i.set_ylabel("Current (A)", color="#00FFCC", fontsize=8)
+
+        self.ts_ax_v.tick_params(axis="x", colors="#A0C4DF", labelsize=7)
+        self.ts_ax_v.tick_params(axis="y", colors="#FFCC00", labelsize=7)
+        self.ts_ax_i.tick_params(axis="y", colors="#00FFCC", labelsize=7)
+        for spine in self.ts_ax_v.spines.values():
+            spine.set_color("#2B4C5E")
+        for spine in self.ts_ax_i.spines.values():
+            spine.set_color("#2B4C5E")
+
+        # สร้างเส้นกราฟเปล่าไว้รออัปเดตข้อมูล (สีเหลือง=Volt, สีฟ้า=Amp)
+        (self.line_volt,) = self.ts_ax_v.plot([], [], color="#FFCC00", linewidth=1.6, label="Voltage (V)")
+        (self.line_curr,) = self.ts_ax_i.plot([], [], color="#00FFCC", linewidth=1.6, label="Current (A)")
+
+        # ฝังกราฟ Matplotlib ลงใน Tkinter Frame
+        self.ts_fig.tight_layout(pad=1.0)
+        self.ts_canvas = FigureCanvasTkAgg(self.ts_fig, master=self.plot_container)
+        self.ts_canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
+        self.on_plot_signal_change()
+
+    def on_plot_signal_change(self, event=None):
+        # ซ่อน/แสดง เส้นกราฟและแกน Y ตามค่าที่เลือกจาก Dropdown
+        mode = self.plot_signal_var.get()
+        show_v = mode in ("Both (V & A)", "Voltage (V)")
+        show_i = mode in ("Both (V & A)", "Current (A)")
+
+        self.line_volt.set_visible(show_v)
+        self.line_curr.set_visible(show_i)
+        self.ts_ax_v.yaxis.set_visible(show_v)
+        self.ts_ax_i.yaxis.set_visible(show_i)
+
+        # คงเส้นกริดประแนวนอนไว้เสมอ แม้ตอนซ่อนแกน Voltage (โหมด Current (A))
+        if show_v:
+            self.ts_ax_v.grid(True, axis="both", color="#1E3A4C", linestyle="--", linewidth=0.5, alpha=0.7)
+            self.ts_ax_i.grid(False)
+        else:
+            self.ts_ax_v.grid(True, axis="x", color="#1E3A4C", linestyle="--", linewidth=0.5, alpha=0.7)
+            self.ts_ax_i.grid(True, axis="y", color="#1E3A4C", linestyle="--", linewidth=0.5, alpha=0.7)
+
+        self.apply_plot_settings()
+
+    def update_time_series_plot(self):
+        data = {}
+        if hasattr(self, "controller") and self.controller and hasattr(self.controller, "shared_data"):
+            data = self.controller.shared_data
+
+        # เริ่มจับเวลาและพล็อตกราฟเมื่อเข้าสู่สถานะ Run ครั้งแรก (ก่อนกด Run เวลายังไม่เลื่อน)
+        if not self.plot_has_started:
+            if data.get("system_stage") == "Run":
+                self.plot_has_started = True
+                self.plot_start_time = time.monotonic()
+            else:
+                self.after(100, self.update_time_series_plot)
+                return
+
+        # เช็ก self.is_plot_frozen.get() ถ้าไม่ได้กด Freeze จะดึง dc_voltage และ dc_current ล่าสุด
+        # จาก shared_data มาต่อท้ายใน deque แล้ววาดกราฟใหม่ (ทำงานทั้งตอน Run และหลัง Run ที่กลับมา Standby)
+        if not self.is_plot_frozen.get():
+            # อ่านเวลาปัจจุบัน (วินาที) และค่า V, A ล่าสุด
+            t_now = round(time.monotonic() - self.plot_start_time, 2)
+            v_val = float(data.get("dc_voltage", 0.0) or 0.0)
+            i_val = float(data.get("dc_current", 0.0) or 0.0)
+
+            # เพิ่มค่าลงบัฟเฟอร์ (เมื่อครบ 1000 ค่า จะตัดค่าเก่าสุดออกอัตโนมัติ)
+            self.plot_time_buf.append(t_now)
+            self.plot_volt_buf.append(v_val)
+            self.plot_curr_buf.append(i_val)
+
+            # อัปเดตข้อมูลให้เส้นกราฟทั้ง 2 เส้น
+            t_list = list(self.plot_time_buf)
+            self.line_volt.set_data(t_list, list(self.plot_volt_buf))
+            self.line_curr.set_data(t_list, list(self.plot_curr_buf))
+
+            # ปรับสเกลแกน X/Y ตามค่า T/DIV, V/DIV, X POS, Y POS
+            self.apply_plot_settings()
+
+        # ตั้งเวลาเรียกตัวเองซ้ำทุกๆ 100 ms
+        self.after(100, self.update_time_series_plot)
 
     def setup_datalogger(self):
         self.log_container = tk.Frame(self.grid_container, bg="#000000", bd=1, relief="solid")
@@ -527,6 +712,7 @@ class OperationPage(BasePage):
         build_knob(knobs_frame, 0, 1, "V/DIV", self.volt_div_var, scroll_v_div)
         build_knob(knobs_frame, 1, 0, "X POS", self.x_pos_var, scroll_x_pos)
         build_knob(knobs_frame, 1, 1, "Y POS", self.y_pos_var, scroll_y_pos)
+        self.apply_plot_settings()
 
     def toggle_freeze(self):
         frozen = not self.is_plot_frozen.get()
@@ -548,13 +734,47 @@ class OperationPage(BasePage):
         print(f"[PLOT CHANNELS]: {channels}")
 
     def apply_plot_settings(self):
-        settings = {
-            "time_div": self.t_div_steps[self.t_idx],
-            "volt_div": self.v_div_steps[self.v_idx],
-            "x_pos": float(self.x_pos_var.get()),
-            "y_pos": float(self.y_pos_var.get())
-        }
-        print(f"[PLOT SCALE UPDATED]: {settings}")
+        # เชื่อมค่าลูกบิด T/DIV, V/DIV, X POS, Y POS เข้ากับกราฟ (สโคป 10 ช่องแนวนอน x 8 ช่องแนวตั้ง)
+        if "ts_ax_v" not in self.__dict__ or "t_div_steps" not in self.__dict__:
+            return
+
+        t_div = self.t_div_steps[self.t_idx]
+        v_div = self.v_div_steps[self.v_idx]
+        try:
+            x_pos = float(self.x_pos_var.get())
+        except ValueError:
+            x_pos = 0.0
+        try:
+            y_pos = float(self.y_pos_var.get())
+        except ValueError:
+            y_pos = 0.0
+
+        # แกน X (เวลา): กว้าง 10 ช่อง (t_div * 10 วินาที) และเลื่อนซ้าย-ขวาด้วย x_pos
+        t_span = t_div * 10.0
+        t_latest = self.plot_time_buf[-1] if self.plot_time_buf else 0.0
+        x_max = max(t_span, t_latest) + x_pos
+        x_min = x_max - t_span
+        self.ts_ax_v.set_xlim(x_min, x_max)
+        self.ts_ax_v.xaxis.set_major_locator(MultipleLocator(t_div))
+
+        # แกน Y (Voltage): สูง 8 ช่อง (v_div * 8) และเลื่อนขึ้น-ลงด้วย y_pos
+        v_span = v_div * 8.0
+        y_min = -y_pos
+        y_max = v_span - y_pos
+        self.ts_ax_v.set_ylim(y_min, y_max)
+        self.ts_ax_v.yaxis.set_major_locator(MultipleLocator(v_div))
+
+        # แกน Y (Current): ถ้าดูเฉพาะ Current ใช้สเกลจาก V/DIV & Y POS, ถ้าดูคู่ให้ auto-scale แกนขวา
+        mode = self.plot_signal_var.get() if hasattr(self, "plot_signal_var") else "Both (V & A)"
+        if mode == "Current (A)":
+            self.ts_ax_i.set_ylim(y_min, y_max)
+            self.ts_ax_i.yaxis.set_major_locator(MultipleLocator(v_div))
+        else:
+            self.ts_ax_i.yaxis.set_major_locator(MultipleLocator(max(0.5, round((self.ts_ax_i.get_ylim()[1] - self.ts_ax_i.get_ylim()[0]) / 8.0, 2))) if self.plot_curr_buf else MultipleLocator(1.0))
+            self.ts_ax_i.relim()
+            self.ts_ax_i.autoscale_view(scalex=False, scaley=True)
+
+        self.ts_canvas.draw_idle()
 
     # =========================================================================
     # Dynamic Input Rendering Logic
@@ -828,10 +1048,9 @@ class OperationPage(BasePage):
         self.update_mode_sequence(category)
 
         button_labels = {
-            "Fixed": "Sequence Config",
-            "List": "Sequence Config",
-            "Step": "Sequence Config",
-            "Battery Sim": "Battery Model",
+            "Fixed": "Config",
+            "List": "Config",
+            "Step": "Config",
         }
         self.btn_seq.config(text=button_labels.get(category, "Config"))
 
@@ -986,6 +1205,7 @@ class OperationPage(BasePage):
             self.ac_curr_var.set(f"{data.get('ac_current', 0.0):.2f} A")
             self.ac_pwr_var.set(f"{data.get('ac_power', 0.0):.2f} W")
             self.ac_freq_var.set(f"{data.get('ac_frequency', 0.0):.2f} Hz")
+            self.update_operation_indicators(data)
 
         self.after(500, self.poll_value)
 
@@ -1031,7 +1251,7 @@ class OperationPage(BasePage):
         return {
             "operation_direction": direction,
             "system_stage": stage,
-            "is_running": (stage == "Output"),
+            "is_running": (stage == "Run"),
             "active_sequence_csv": self.active_sequence_path,
             "sequence_file_exists": bool(
                 self.active_sequence_path and os.path.exists(self.active_sequence_path)
@@ -1105,3 +1325,84 @@ class OperationPage(BasePage):
                 func()
             except ValueError as e:
                 print(f"[INPUT ERROR]: Invalid numerical input: {e}")
+
+    def update_operation_indicators(self, data):
+
+        stage = data.get("system_stage", "Standby")
+
+        regulation = data.get(
+            "active_regulation_mode", "Unknown"
+        )
+
+        # Running indicator
+        if stage == "Run":
+
+            self._run_blink = not self._run_blink
+
+            led_color = (
+                "#00FF66" if self._run_blink
+                else "#005522"
+            )
+
+            self.run_led.config(fg=led_color)
+
+            self.run_status_lbl.config(
+                text="RUNNING",
+                fg="#00FF66"
+            )
+
+        elif stage == "Ping":
+
+            self.run_led.config(fg="#00CCFF")
+
+            self.run_status_lbl.config(
+                text="PING",
+                fg="#00CCFF"
+            )
+
+        else:
+
+            self._run_blink = False
+
+            self.run_led.config(fg="#888888")
+
+            self.run_status_lbl.config(
+                text="STANDBY",
+                fg="#AAAAAA"
+            )
+
+        # Regulation mode indicator
+        if stage != "Run":
+
+            self.regulation_lbl.config(
+                text="--",
+                fg="#AAAAAA"
+            )
+
+        elif regulation == "CV":
+
+            self.regulation_lbl.config(
+                text="CV MODE",
+                fg="#00FF66"
+            )
+
+        elif regulation == "CC":
+
+            self.regulation_lbl.config(
+                text="CC MODE",
+                fg="#FFAA00"
+            )
+
+        elif regulation == "CP":
+
+            self.regulation_lbl.config(
+                text="CP MODE",
+                fg="#00CCFF"
+            )
+
+        else:
+
+            self.regulation_lbl.config(
+                text="UNKNOWN",
+                fg="#AAAAAA"
+            )
