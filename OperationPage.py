@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog
 
 from matplotlib.figure import Figure
-from matplotlib.ticker import MultipleLocator
+from matplotlib.ticker import MaxNLocator, MultipleLocator
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from basePage import BasePage
 import Filemanager
@@ -49,7 +49,9 @@ class OperationPage(BasePage):
 
     def __init__(self, parent, controller=None):
         super().__init__(parent, controller)
-
+        
+        self.polling_interval_ms = 500 # เวลาอัปเดตตัวเลข DC/AC Side (ms)
+        self.plot_interval_ms = 100 # เวลาอัปเดตกราฟ Time Series (ms)
         self.active_sequence_path = ""
         self.list_active_sequence_path = ""
         self.battery_model_file_path = ""
@@ -489,7 +491,7 @@ class OperationPage(BasePage):
     def setup_time_series_plot(self):
         # สร้างกรอบหลักสำหรับวางกราฟ Time-Series (Row 2-4, Col 0-2)
         self.plot_container = tk.Frame(self.grid_container, bg="#000000", bd=1, relief="solid")
-        self.plot_container.grid(row=2, column=0, rowspan=3, columnspan=3, sticky="nsew", padx=2, pady=2)
+        self.plot_container.grid(row=2, column=0, rowspan=4, columnspan=3, sticky="nsew", padx=2, pady=2)
 
         # แถบด้านบนสำหรับวาง Dropdown เลือกแสดงผล (Both / Voltage / Current)
         plot_header = tk.Frame(self.plot_container, bg="#0B1A24")
@@ -546,14 +548,21 @@ class OperationPage(BasePage):
         (self.line_curr,) = self.ts_ax_i.plot([], [], color="#00FFCC", linewidth=1.6, label="Current (A)")
 
         # ฝังกราฟ Matplotlib ลงใน Tkinter Frame
-        self.ts_fig.tight_layout(pad=1.0)
+        self.ts_fig.subplots_adjust(left=0.07, right=0.93, top=0.95, bottom=0.14)
         self.ts_canvas = FigureCanvasTkAgg(self.ts_fig, master=self.plot_container)
         self.ts_canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
         self.on_plot_signal_change()
 
     def on_plot_signal_change(self, event=None):
         # ซ่อน/แสดง เส้นกราฟและแกน Y ตามค่าที่เลือกจาก Dropdown
-        mode = self.plot_signal_var.get()
+        mode = self.plot_signal_var.get() 
+        if hasattr(self, "y_div_lbl"): # กัน Error กรณีถูกเรียกก่อน setup_plot_controls() สร้าง y_div_lbl
+            if mode == "Current (A)":
+                self.y_div_lbl.config(text="A/DIV:")
+                self.volt_div_var.set(f"{self.v_div_steps[self.v_idx]} A")
+            else:
+                self.y_div_lbl.config(text="V/DIV:")
+                self.volt_div_var.set(f"{self.v_div_steps[self.v_idx]} V")
         show_v = mode in ("Both (V & A)", "Voltage (V)")
         show_i = mode in ("Both (V & A)", "Current (A)")
 
@@ -583,7 +592,7 @@ class OperationPage(BasePage):
                 self.plot_has_started = True
                 self.plot_start_time = time.monotonic()
             else:
-                self.after(100, self.update_time_series_plot)
+                self.after(self.plot_interval_ms , self.update_time_series_plot)
                 return
 
         # เช็ก self.is_plot_frozen.get() ถ้าไม่ได้กด Freeze จะดึง dc_voltage และ dc_current ล่าสุด
@@ -608,7 +617,7 @@ class OperationPage(BasePage):
             self.apply_plot_settings()
 
         # ตั้งเวลาเรียกตัวเองซ้ำทุกๆ 100 ms
-        self.after(100, self.update_time_series_plot)
+        self.after(self.plot_interval_ms , self.update_time_series_plot)
 
     def setup_datalogger(self):
         self.log_container = tk.Frame(self.grid_container, bg="#000000", bd=1, relief="solid")
@@ -682,9 +691,10 @@ class OperationPage(BasePage):
                 w.bind("<MouseWheel>", lambda e: on_scroll(1 if e.delta > 0 else -1))
                 w.bind("<Button-4>", lambda e: on_scroll(1))
                 w.bind("<Button-5>", lambda e: on_scroll(-1))
+            return lbl_t
 
         self.t_div_steps = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0]
-        self.v_div_steps = [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0]
+        self.v_div_steps = [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0]
         self.t_idx = 3
         self.v_idx = 4
 
@@ -695,7 +705,8 @@ class OperationPage(BasePage):
 
         def scroll_v_div(direction):
             self.v_idx = max(0, min(len(self.v_div_steps) - 1, self.v_idx + direction))
-            self.volt_div_var.set(f"{self.v_div_steps[self.v_idx]}V")
+            unit = "V" if self.plot_signal_var.get() != "Current (A)" else "A"
+            self.volt_div_var.set(f"{self.v_div_steps[self.v_idx]} {unit}")
             self.apply_plot_settings()
 
         def scroll_x_pos(direction):
@@ -709,7 +720,7 @@ class OperationPage(BasePage):
             self.apply_plot_settings()
 
         build_knob(knobs_frame, 0, 0, "T/DIV", self.time_div_var, scroll_t_div)
-        build_knob(knobs_frame, 0, 1, "V/DIV", self.volt_div_var, scroll_v_div)
+        self.y_div_lbl = build_knob(knobs_frame, 0, 1, "V/DIV", self.volt_div_var, scroll_v_div)
         build_knob(knobs_frame, 1, 0, "X POS", self.x_pos_var, scroll_x_pos)
         build_knob(knobs_frame, 1, 1, "Y POS", self.y_pos_var, scroll_y_pos)
         self.apply_plot_settings()
@@ -763,6 +774,7 @@ class OperationPage(BasePage):
         y_max = v_span - y_pos
         self.ts_ax_v.set_ylim(y_min, y_max)
         self.ts_ax_v.yaxis.set_major_locator(MultipleLocator(v_div))
+        
 
         # แกน Y (Current): ถ้าดูเฉพาะ Current ใช้สเกลจาก V/DIV & Y POS, ถ้าดูคู่ให้ auto-scale แกนขวา
         mode = self.plot_signal_var.get() if hasattr(self, "plot_signal_var") else "Both (V & A)"
@@ -770,9 +782,13 @@ class OperationPage(BasePage):
             self.ts_ax_i.set_ylim(y_min, y_max)
             self.ts_ax_i.yaxis.set_major_locator(MultipleLocator(v_div))
         else:
-            self.ts_ax_i.yaxis.set_major_locator(MultipleLocator(max(0.5, round((self.ts_ax_i.get_ylim()[1] - self.ts_ax_i.get_ylim()[0]) / 8.0, 2))) if self.plot_curr_buf else MultipleLocator(1.0))
-            self.ts_ax_i.relim()
-            self.ts_ax_i.autoscale_view(scalex=False, scaley=True)
+            if self.plot_curr_buf:
+                self.ts_ax_i.yaxis.set_major_locator(MaxNLocator(nbins=8))
+                self.ts_ax_i.relim()
+                self.ts_ax_i.autoscale_view(scalex=False, scaley=True)
+            else:
+                self.ts_ax_i.set_ylim(0, 10)
+                self.ts_ax_i.yaxis.set_major_locator(MaxNLocator(nbins=5))
 
         self.ts_canvas.draw_idle()
 
@@ -1207,7 +1223,7 @@ class OperationPage(BasePage):
             self.ac_freq_var.set(f"{data.get('ac_frequency', 0.0):.2f} Hz")
             self.update_operation_indicators(data)
 
-        self.after(500, self.poll_value)
+        self.after(self.polling_interval_ms, self.poll_value)
 
     def update_mode_sequence(self, category: str):
         direction = self.operation_dir_var.get()

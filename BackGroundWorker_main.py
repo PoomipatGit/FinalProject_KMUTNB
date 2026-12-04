@@ -74,7 +74,7 @@ class ConstantTelemetryWorker:
 		self._fixed_end_df = None
 		self._fixed_active = False
 		self._last_fixed_read = 0.0
-		self._fixed_read_interval = 0.1
+		self._fixed_read_interval = 1.0 #ความถี่ในการอ่านค่าจาก CAN Bus
 		self._cc_enter_ratio = 0.98
 		self._cc_exit_ratio = 0.95
 		self.can_simulator = None #simulator, remove this line when using real hardware
