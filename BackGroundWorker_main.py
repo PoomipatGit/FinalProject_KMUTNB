@@ -660,6 +660,8 @@ class ConstantTelemetryWorker:
 				"Response Data": res_data_hex,
 				"Status": "SUCCESS"
 			})
+			time.sleep(1)
+			
 
 		return pd.DataFrame(result_log)
 	def _handle_fixed_source_cc(self, pkg: dict):
