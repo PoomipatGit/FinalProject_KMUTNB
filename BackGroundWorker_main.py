@@ -1,23 +1,76 @@
 import queue
 import threading
 import time
-import json  # Cleaner and safer than pprint for dictionaries
+import json 
 import importlib.util
 import os
 import pandas as pd
 import can
 import re
-from CAN_simulator import CANSimulator #dont forget to comment this off
+from CAN_simulator import CANSimulator 
+from CAN_environment import CANEnvironment
 
-def load_driver_class(driver_path: str):
-	"""Dynamically loads CanbusProtocol from any selected driver .py file."""
-	base_dir = os.path.dirname(os.path.abspath(__file__))
-	full_path = driver_path if os.path.isabs(driver_path) else os.path.join(base_dir, driver_path)
+# ============================================================
+# CAN ENVIRONMENT CONFIGURATION
+# ============================================================
 
-	spec = importlib.util.spec_from_file_location("active_can_driver", full_path)
-	module = importlib.util.module_from_spec(spec)
-	spec.loader.exec_module(module)
-	return module.CanbusProtocol
+# Available modes:
+# "DEV"          : Software development using virtual CAN
+# "HARDWARE_SIM" : CAN0 controller <--> CAN1 simulator
+# "REAL"         : CAN0 controller <--> Real NIUERA module
+
+CAN_MODE = "HARDWARE_SIM"
+
+CAN_BITRATE = 125000
+
+# ------------------------------------------------------------
+# Environment selection
+# ------------------------------------------------------------
+
+if CAN_MODE == "DEV":
+
+    CAN_INTERFACE = "virtual"
+    CAN_CHANNEL = "test"
+
+    SIMULATOR_ENABLED = True
+    SIMULATOR_CHANNEL = "test"
+
+elif CAN_MODE == "HARDWARE_SIM":
+
+    CAN_INTERFACE = "socketcan"
+    CAN_CHANNEL = "can0"
+
+    SIMULATOR_ENABLED = True
+    SIMULATOR_CHANNEL = "can1"
+
+elif CAN_MODE == "REAL":
+
+    CAN_INTERFACE = "socketcan"
+    CAN_CHANNEL = "can0"
+
+    SIMULATOR_ENABLED = False
+    SIMULATOR_CHANNEL = None
+
+else:
+    raise ValueError(f"Invalid CAN_MODE: {CAN_MODE}")
+
+# ------------------------------------------------------------
+# Configuration summary
+# ------------------------------------------------------------
+
+print("=" * 50)
+print(f"[CAN CONFIG] Mode      : {CAN_MODE}")
+print(f"[CAN CONFIG] Interface : {CAN_INTERFACE}")
+print(f"[CAN CONFIG] Channel   : {CAN_CHANNEL}")
+print(f"[CAN CONFIG] Bitrate   : {CAN_BITRATE}")
+print(f"[CAN CONFIG] Simulator : {SIMULATOR_ENABLED}")
+print(f"[CAN CONFIG] Sim CH    : {SIMULATOR_CHANNEL}")
+
+if CAN_MODE == "REAL":
+    print("[WARNING] REAL HARDWARE CONTROL ENABLED")
+
+print("=" * 50)
+
 
 def load_driver_class(driver_path: str):
 	"""Dynamically loads CanbusProtocol from any selected driver .py file."""
@@ -77,7 +130,11 @@ class ConstantTelemetryWorker:
 		self._fixed_read_interval = 0.1
 		self._cc_enter_ratio = 0.98
 		self._cc_exit_ratio = 0.95
-		self.can_simulator = None #simulator, remove this line when using real hardware
+		self.can_simulator = None 
+		self.can_environment = CANEnvironment(
+			mode=CAN_MODE,
+			bitrate=CAN_BITRATE
+		)
 		# Safety shutdown control
 		self._shutdown_requested = threading.Event()
 		self._shutdown_finished = threading.Event()
@@ -87,34 +144,86 @@ class ConstantTelemetryWorker:
 		self.shared_data["fault_latched"] = False
 		self.shared_data["fault_reason"] = ""
 
+
 	def start(self):
+
 		if self.is_running:
 			return
-		if self.can_driver is None:
-			try:
-				DriverClass = load_driver_class(
-					"canbusprotocal_niuera.py"
+
+		if self.can_driver is not None or self.can_simulator is not None:
+			print("[CAN INIT ERROR]: Existing CAN resources detected")
+			return
+
+		try:
+			self.can_environment.setup()
+			self.can_environment.start_dump()
+			# Initialize CAN driver based on selected environment
+			DriverClass = load_driver_class(
+				"canbusprotocal_niuera.py"
+			)
+
+			self.can_driver = DriverClass(
+				channel=CAN_CHANNEL,
+				bitrate=CAN_BITRATE,
+				interface=CAN_INTERFACE
+			)
+
+			print(f"[CAN INIT]: Mode = {CAN_MODE}")
+			print(f"[CAN INIT]: Driver started on {CAN_CHANNEL}")
+
+			# Start simulator ONLY in simulation environments
+			if CAN_MODE in ("DEV", "HARDWARE_SIM"):
+
+				self.can_simulator = CANSimulator(
+					channel=SIMULATOR_CHANNEL,
+					interface=CAN_INTERFACE
 				)
 
-				self.can_driver = DriverClass(
-					channel="can0",
-					bitrate=125000,
-					interface="virtual"
+				self.can_simulator.start()
+
+				print(
+					f"[SIMULATOR]: Started on "
+					f"{SIMULATOR_CHANNEL}"
 				)
 
-				print("[CAN INIT] Driver initialized successfully")
+			elif CAN_MODE == "REAL":
 
-			except Exception as e:
-				print(f"[CAN INIT ERROR]: {e}")
-				return
+				self.can_simulator = None
+
+				print("[SIMULATOR]: Disabled")
+				print("[CAN]: Real hardware mode enabled")
+
+			else:
+				raise ValueError(f"Invalid CAN mode: {CAN_MODE}")
+				self.can_environment.shutdown()
+
+		except Exception as e:
+
+			print(f"[CAN INIT ERROR]: {e}")
+
+			self.is_running = False
+
+			if self.can_simulator is not None:
+				self.can_simulator.stop()
+				self.can_simulator = None
+
+			if self.can_driver is not None:
+				self.can_driver.shutdown()
+				self.can_driver = None
+
+			return
+
+		# Start worker only after CAN initialization succeeds
 		self.is_running = True
-		self.thread = threading.Thread(target=self._run_loop, daemon=True)
-		self.thread.start()
-		print("[GATEWAY]: Constant background worker started.")
 
-		if self.can_driver.interface == "virtual":#dont have to remove
-			self.can_simulator = CANSimulator(channel="test")
-			self.can_simulator.start()
+		self.thread = threading.Thread(
+			target=self._run_loop,
+			daemon=True
+		)
+
+		self.thread.start()
+
+		print("[GATEWAY]: Constant background worker started.")
 
 	def stop(self):
 
@@ -144,9 +253,13 @@ class ConstantTelemetryWorker:
 
 		if self.can_simulator is not None:
 			self.can_simulator.stop()
+			self.can_simulator = None
 
 		if self.can_driver is not None:
 			self.can_driver.shutdown()
+			self.can_driver = None
+		
+		self.can_environment.shutdown()
 
 		print("[SAFETY]: Worker stopped")
 
@@ -170,6 +283,13 @@ class ConstantTelemetryWorker:
 							action = cmd.get("action")
 
 							if action in ("LOAD_DRIVER", "REINIT_CAN"):
+								print(
+										f"[CAN CONFIG]: Reconfiguration blocked. "
+										f"Environment locked to {CAN_MODE}"
+									)
+
+								continue
+								"""HAve not done yet, load and select driver file
 								cfg = cmd.get("config") or self.shared_data.get("can_config", {})
 								drv_file = cmd.get("driver_file") or cfg.get("driver_file", "canbusprotocal_niuera.py")
 								try:
@@ -177,9 +297,9 @@ class ConstantTelemetryWorker:
 									if hasattr(self, "can_driver") and self.can_driver:
 										self.can_driver.shutdown()
 									self.can_driver = DriverClass(
-										channel=cfg.get("interface", "can0"),
-										bitrate=int(cfg.get("baudrate_kbps", 250)) * 1000,
-										interface="virtual"#socketcan
+										channel=cfg.get("interface", CAN_CHANNEL),
+										bitrate=int(cfg.get("baudrate_kbps", 125)) * 1000,
+										interface=CAN_INTERFACE
 									)
 									print("[CAN INIT] Driver initialized successfully")
 									print("[CAN INIT] Driver object:", self.can_driver)
@@ -188,7 +308,7 @@ class ConstantTelemetryWorker:
 									self.shared_data["can_config_feedback"] = f"Loaded driver: {os.path.basename(drv_file)}"
 								except Exception as e:
 									self.shared_data["can_config_feedback"] = f"Driver load failed: {e}"
-
+								"""
 							elif action == "DISCONNECT_CAN":
 								if hasattr(self, "can_driver") and self.can_driver:
 									self.can_driver.shutdown()
@@ -787,3 +907,5 @@ class ConstantTelemetryWorker:
 
 			self.is_running = False
 			self._shutdown_finished.set()
+
+

@@ -27,7 +27,8 @@ class CanbusProtocol:
 
             self.bus = can.interface.Bus(
                 interface="socketcan",
-                channel=channel
+                channel=channel,
+                receive_own_messages=False
             )
 
         else:
@@ -35,8 +36,10 @@ class CanbusProtocol:
 
         self.is_running = False
 
-        print(f"CAN bus setup complete: {interface}")
-
+        print(
+            f"[CAN DRIVER]: {self.channel} initialized "
+            f"({self.interface}, {self.bitrate} bps requested)"
+        )
     def set_filter(self,can_id): # can id ของ send ที่ต้องการรับ response เช่น 0x06180780
         bin_str = f"{can_id:029b}"
         protno = bin_str[0:9]
@@ -84,19 +87,6 @@ class CanbusProtocol:
             self.send_raw_frame(can_id, payload)
             data_hex_str = " ".join(f"{b:02X}" for b in payload)
             print(f"-> Sent Request: ID: {hex(can_id)} Data: {data_hex_str}")
-            # ==========================================
-            # ส่วนจำลอง (MOCK RESPONSE): หลอกว่ามีอุปกรณ์ตอบกลับ
-            # ==========================================
-            if can_id == 0x06180780 and func_code == 0x10 and reg_adds_high == 0x00 and reg_adds_low == 0x01: 
-                mock_data = [0x41, 0xF0, 0x00, 0x01, 0x08, 0xE8, 0x00, 0x00] 
-                mock_msg = can.Message(
-                    arbitration_id=0x061F8000,
-                    data=mock_data,
-                    is_extended_id=True
-                )
-                self.bus.send(mock_msg)
-            # ==========================================
-            
             response_message = self.bus.recv(timeout=timeout) #เวลารอ
             if response_message:
                 print(f"<- Response Received")
