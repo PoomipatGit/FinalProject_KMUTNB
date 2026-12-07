@@ -74,7 +74,7 @@ class ConstantTelemetryWorker:
 		self._fixed_end_df = None
 		self._fixed_active = False
 		self._last_fixed_read = 0.0
-		self._fixed_read_interval = 1.0 #ความถี่ในการอ่านค่าจาก CAN Bus
+		self._fixed_read_interval = 0.1 #ความถี่ในการอ่านค่าจาก CAN Bus
 		self._cc_enter_ratio = 0.98
 		self._cc_exit_ratio = 0.95
 		self.can_simulator = None #simulator, remove this line when using real hardware
@@ -206,6 +206,10 @@ class ConstantTelemetryWorker:
 							elif action == "EMERGENCY_STOP":
 								self.shared_data["is_running"] = False
 								self.shared_data["system_stage"] = "Standby"
+
+							elif action == "APPLY_PROTECTION":
+								cfg = cmd.get("config") or self.shared_data.get("protection_settings", {})
+								self.apply_protection_settings(cfg)
 
 							cmd_q.task_done()
 						except queue.Empty:
@@ -787,3 +791,41 @@ class ConstantTelemetryWorker:
 
 			self.is_running = False
 			self._shutdown_finished.set()
+
+	def apply_protection_settings(self, cfg: dict):
+		"""ส่งคำสั่งตั้งค่า Protection (0x0086 - 0x008E) ผ่าน CanbusProtocol"""
+		if not cfg:
+			return
+		if self.can_driver is None:
+			print("[PROTECTION ERROR]: CAN driver not initialized")
+			return
+		if self.shared_data.get("system_stage") == "Run":
+			print("[PROTECTION SKIPPED]: Cannot set protection while system_stage == Run")
+			return
+
+		# แปลงค่าจาก UI เป็น (reg_address, decimal_value, sub_mode) ตามสเกลของ CanbusProtocol
+		island_val = 0 if cfg.get("anti_islanding", True) else 1  # 0=Enable, 1=Disable
+		commands = [
+			(0x0086, island_val, 0),
+			(0x0087, round(float(cfg.get("dc_uvp_v", 145.0)) * 10), 0),
+			(0x0088, round(float(cfg.get("dc_ovp_v", 1030.0)) * 10), 0),
+			(0x0089, round(float(cfg.get("ac_uvp_t", 1.00)) * 100), round(float(cfg.get("ac_uvp_v", 260.0)) * 10)),
+			(0x008A, round(float(cfg.get("ac_ovp_t", 1.00)) * 100), round(float(cfg.get("ac_ovp_v", 530.0)) * 10)),
+			(0x008B, round(float(cfg.get("ac_uf1_t", 1.00)) * 100), round(float(cfg.get("ac_uf1_hz", 45.00)) * 100)),
+			(0x008C, round(float(cfg.get("ac_of1_t", 1.00)) * 100), round(float(cfg.get("ac_of1_hz", 65.00)) * 100)),
+			(0x008D, round(float(cfg.get("ac_uf2_t", 0.20)) * 100), round(float(cfg.get("ac_uf2_hz", 45.00)) * 100)),
+			(0x008E, round(float(cfg.get("ac_of2_t", 0.20)) * 100), round(float(cfg.get("ac_of2_hz", 65.00)) * 100)),
+		]
+
+		print("\n===== APPLYING PROTECTION SETTINGS (0x0086 - 0x008E) =====")
+		for reg_addr, dec_val, sub_mode in commands:
+			can_data_bytes = self.can_driver.build_set_command(reg_addr, dec_val, sub_mode)
+			payload_hex = " ".join(f"{b:02X}" for b in can_data_bytes)
+			res = self.can_driver.read_once_fromgui(
+				can_id="06 18 07 80",
+				payload=payload_hex,
+				timeout=0.2,
+			)
+			if res is None:
+				print(f"[PROTECTION WARN]: No response for register 0x{reg_addr:04X}")
+

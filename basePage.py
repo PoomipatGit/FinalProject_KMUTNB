@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import csv
 import json
+import os
 import pandas as pd
 
 
@@ -70,7 +71,7 @@ class BasePage(tk.Frame):
 			"font": ("Helvetica", 9, "bold"),
 			"relief": "groove",
 			"bd": 2,
-			"padx": 10,
+			"padx": 8,
 			"pady": 1,
 			"activebackground": self.button_color,
 		}
@@ -104,7 +105,7 @@ class BasePage(tk.Frame):
 			font=("Helvetica", 9, "bold"),
 			relief="groove",
 			bd=2,
-			padx=10,
+			padx=8,
 			pady=1,
 			activebackground=self.button_color,
 			activeforeground="#FFFFFF"
@@ -140,13 +141,14 @@ class BasePage(tk.Frame):
 			bg="#FFFFFF",
 			fg=self.button_color
 		)
-		self.current_page_lbl.grid(row=0, column=1, sticky="nsew", padx=10)
+		self.current_page_lbl.grid(row=0, column=1, sticky="nsew", padx=6)
 
 		# --- Section 3: Right Control Buttons ---
 		right_box = tk.Frame(self.top_container, bg="#FFFFFF")
 		right_box.grid(row=0, column=2, sticky="e", padx=4, pady=2)
 
 		for text, cmd in [
+			("Protection", self.open_protection_popup),
 			("Restart", self.handle_restart),
 			("Stop", self.handle_stop),
 			("Clear", self.handle_clear),
@@ -398,3 +400,226 @@ class BasePage(tk.Frame):
 
 		except Exception as e:
 			messagebox.showerror("Error", f"Failed to load sequence: {e}")
+
+	def open_protection_popup(self):
+		"""เปิด Pop-up ตั้งค่า Protection สไตล์เดียวกับ Battery Sim Edit Popup"""
+		popup = tk.Toplevel(self)
+		popup.title("Protection Settings")
+		popup.geometry("760x530")
+		popup.config(bg="#FFFFFF")
+		popup.transient(self.winfo_toplevel())
+		popup.resizable(False, False)
+		popup.wait_visibility()
+		popup.grab_set()
+
+		# โหลดค่าที่เคยบันทึกไว้ (จาก shared_data หรือ Required/protection_settings.json)
+		req_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Required")
+		prot_file = os.path.join(req_dir, "protection_settings.json")
+		saved = {}
+		if self.controller and hasattr(self.controller, "shared_data"):
+			saved = dict(self.controller.shared_data.get("protection_settings", {}))
+		if not saved and os.path.exists(prot_file):
+			try:
+				with open(prot_file, "r", encoding="utf-8") as fp:
+					saved = json.load(fp)
+			except Exception:
+				saved = {}
+
+		# Canvas + Scrollbar เหมือน edit_popup ของ Battery Simulation
+		canvas = tk.Canvas(popup, bg="#FFFFFF", highlightthickness=0, scrollregion=(0, 0, 740, 760))
+		scrollbar = tk.Scrollbar(popup, orient="vertical", command=canvas.yview)
+		canvas.configure(yscrollcommand=scrollbar.set)
+		scrollbar.pack(side="right", fill="y")
+		canvas.pack(side="left", fill="both", expand=True)
+
+		content_frame = tk.Frame(canvas, bg="#FFFFFF", width=740, height=760)
+		canvas.create_window((0, 0), window=content_frame, anchor="nw")
+
+		def on_mousewheel(event):
+			if event.delta:
+				canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+			elif event.num == 4:
+				canvas.yview_scroll(-1, "units")
+			elif event.num == 5:
+				canvas.yview_scroll(1, "units")
+
+		canvas.bind_all("<MouseWheel>", on_mousewheel)
+		canvas.bind_all("<Button-4>", on_mousewheel)
+		canvas.bind_all("<Button-5>", on_mousewheel)
+
+		def on_close():
+			canvas.unbind_all("<MouseWheel>")
+			canvas.unbind_all("<Button-4>")
+			canvas.unbind_all("<Button-5>")
+			popup.destroy()
+
+		popup.protocol("WM_DELETE_WINDOW", on_close)
+
+		def make_section(y_pos, height, title_text):
+			border = tk.Frame(
+				content_frame,
+				bg="#FFFFFF",
+				highlightthickness=1,
+				highlightbackground=self.button_color,
+			)
+			border.place(x=45, y=y_pos + 12, width=650, height=height)
+			lbl = tk.Label(
+				content_frame,
+				text=f" {title_text} ",
+				font=("Helvetica", 12, "bold"),
+				bg="#FFFFFF",
+				fg=self.button_color,
+			)
+			lbl.place(x=65, y=y_pos)
+			border.lower()
+			return border
+
+		def make_field(parent, x, y, label_text, default_val, unit_text, title_w=155, entry_w=85):
+			tk.Label(
+				parent,
+				text=label_text,
+				font=("Helvetica", 10, "bold"),
+				bg="#FFFFFF",
+				highlightthickness=1,
+				highlightbackground=self.label_color,
+				fg=self.button_color,
+			).place(x=x, y=y, width=title_w, height=34)
+
+			entry = tk.Entry(
+				parent,
+				font=("Helvetica", 11),
+				bg="#dce2e8",
+				fg="black",
+				insertbackground=self.button_color,
+				relief="flat",
+				justify="center",
+			)
+			entry.insert(0, str(default_val))
+			entry.place(x=x + title_w + 4, y=y, width=entry_w, height=34)
+
+			tk.Label(
+				parent,
+				text=unit_text,
+				font=("Helvetica", 10, "bold"),
+				bg="#FFFFFF",
+				fg=self.button_color,
+			).place(x=x + title_w + entry_w + 8, y=y, width=36, height=34)
+			return entry
+
+		# --- Section 1: 0x0086 Anti-Islanding ---
+		sec_island = make_section(15, 75, "Anti-Islanding")
+		tk.Label(
+			sec_island,
+			text="Island Detection",
+			font=("Helvetica", 10, "bold"),
+			bg="#FFFFFF",
+			highlightthickness=1,
+			highlightbackground=self.label_color,
+			fg=self.button_color,
+		).place(x=20, y=24, width=155, height=34)
+
+		anti_island_var = tk.StringVar(value="Enable" if saved.get("anti_islanding", True) else "Disable")
+		anti_island_combo = ttk.Combobox(
+			sec_island,
+			textvariable=anti_island_var,
+			values=["Enable", "Disable"],
+			state="readonly",
+			font=("Helvetica", 10, "bold"),
+		)
+		anti_island_combo.place(x=180, y=24, width=110, height=34)
+
+		# --- Section 2: 0x0087 & 0x0088 DC Protection ---
+		sec_dc = make_section(110, 80, "DC Protection")
+		dc_uvp_entry = make_field(sec_dc, 20, 26, "DC UVP", saved.get("dc_uvp_v", 145.0), "V")
+		dc_ovp_entry = make_field(sec_dc, 335, 26, "DC OVP", saved.get("dc_ovp_v", 1030.0), "V")
+
+		# --- Section 3: 0x0089 & 0x008A AC Voltage Protection ---
+		sec_ac_v = make_section(210, 125, "AC Voltage Protection")
+		ac_uvp_v_entry = make_field(sec_ac_v, 20, 26, "AC UVP Volt", saved.get("ac_uvp_v", 260.0), "V")
+		ac_uvp_t_entry = make_field(sec_ac_v, 335, 26, "AC UVP Time", saved.get("ac_uvp_t", 1.00), "s")
+		ac_ovp_v_entry = make_field(sec_ac_v, 20, 72, "AC OVP Volt", saved.get("ac_ovp_v", 530.0), "V")
+		ac_ovp_t_entry = make_field(sec_ac_v, 335, 72, "AC OVP Time", saved.get("ac_ovp_t", 1.00), "s")
+
+		# --- Section 4: 0x008B - 0x008E AC Frequency Protection ---
+		sec_ac_f = make_section(355, 215, "AC UFP / OFP Level 1 & Level 2")
+		ac_uf1_hz_entry = make_field(sec_ac_f, 20, 26, "UFP Lv1 Freq", saved.get("ac_uf1_hz", 45.00), "Hz")
+		ac_uf1_t_entry = make_field(sec_ac_f, 335, 26, "UFP Lv1 Time", saved.get("ac_uf1_t", 1.00), "s")
+		ac_of1_hz_entry = make_field(sec_ac_f, 20, 72, "OFP Lv1 Freq", saved.get("ac_of1_hz", 65.00), "Hz")
+		ac_of1_t_entry = make_field(sec_ac_f, 335, 72, "OFP Lv1 Time", saved.get("ac_of1_t", 1.00), "s")
+		ac_uf2_hz_entry = make_field(sec_ac_f, 20, 118, "UFP Lv2 Freq", saved.get("ac_uf2_hz", 45.00), "Hz")
+		ac_uf2_t_entry = make_field(sec_ac_f, 335, 118, "UFP Lv2 Time", saved.get("ac_uf2_t", 0.20), "s")
+		ac_of2_hz_entry = make_field(sec_ac_f, 20, 164, "OFP Lv2 Freq", saved.get("ac_of2_hz", 65.00), "Hz")
+		ac_of2_t_entry = make_field(sec_ac_f, 335, 164, "OFP Lv2 Time", saved.get("ac_of2_t", 0.20), "s")
+
+		# --- Save / Cancel Buttons ---
+		def save_protection():
+			try:
+				cfg = {
+					"anti_islanding": (anti_island_var.get() == "Enable"),
+					"dc_uvp_v": float(dc_uvp_entry.get()),
+					"dc_ovp_v": float(dc_ovp_entry.get()),
+					"ac_uvp_v": float(ac_uvp_v_entry.get()),
+					"ac_uvp_t": float(ac_uvp_t_entry.get()),
+					"ac_ovp_v": float(ac_ovp_v_entry.get()),
+					"ac_ovp_t": float(ac_ovp_t_entry.get()),
+					"ac_uf1_hz": float(ac_uf1_hz_entry.get()),
+					"ac_uf1_t": float(ac_uf1_t_entry.get()),
+					"ac_of1_hz": float(ac_of1_hz_entry.get()),
+					"ac_of1_t": float(ac_of1_t_entry.get()),
+					"ac_uf2_hz": float(ac_uf2_hz_entry.get()),
+					"ac_uf2_t": float(ac_uf2_t_entry.get()),
+					"ac_of2_hz": float(ac_of2_hz_entry.get()),
+					"ac_of2_t": float(ac_of2_t_entry.get()),
+				}
+			except ValueError:
+				messagebox.showerror("Invalid Input", "กรุณากรอกค่า Protection เป็นตัวเลขให้ถูกต้อง", parent=popup)
+				return
+
+			if self.controller and hasattr(self.controller, "shared_data"):
+				self.controller.shared_data["protection_settings"] = cfg
+
+			os.makedirs(req_dir, exist_ok=True)
+			with open(prot_file, "w", encoding="utf-8") as fp:
+				json.dump(cfg, fp, indent=4)
+
+			print(f"[PROTECTION SAVED]: {cfg}")
+
+			# ส่งคำสั่งเข้า command_queue ให้ Worker ส่ง CAN ตั้งค่า Protection (เฉพาะตอน Standby)
+			if self.controller and hasattr(self.controller, "shared_data"):
+				stage = self.controller.shared_data.get("system_stage", "Standby")
+				if stage == "Run":
+					messagebox.showinfo(
+						"Saved (Standby Required)",
+						"บันทึกค่า Protection ลงไฟล์แล้ว แต่ระบบกำลัง Run อยู่\nกรุณาปรับเป็น Standby แล้วกด Save อีกครั้งเพื่อส่ง CAN",
+						parent=popup,
+					)
+				elif hasattr(self.controller, "command_queue"):
+					self.controller.command_queue.put({"action": "APPLY_PROTECTION", "config": cfg})
+					print("[PROTECTION]: Dispatched APPLY_PROTECTION to command_queue")
+
+			on_close()
+
+		tk.Button(
+			content_frame,
+			text="Save",
+			font=("Helvetica", 11, "bold"),
+			bg=self.button_color,
+			fg="#FFFFFF",
+			activebackground=self.label_color,
+			activeforeground="#FFFFFF",
+			relief="groove",
+			bd=2,
+			command=save_protection,
+		).place(x=545, y=600, width=150, height=40)
+
+		tk.Button(
+			content_frame,
+			text="Cancel",
+			font=("Helvetica", 11, "bold"),
+			bg="#888888",
+			fg="#FFFFFF",
+			relief="groove",
+			bd=2,
+			command=on_close,
+		).place(x=380, y=600, width=150, height=40)
+
