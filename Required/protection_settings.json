@@ -1,7 +1,7 @@
 {
     "anti_islanding": true,
-    "dc_uvp_v": 145.0,
-    "dc_ovp_v": 1030.0,
+    "dc_uvp_v": 200.0,
+    "dc_ovp_v": 700.0,
     "ac_uvp_v": 260.0,
     "ac_uvp_t": 1.0,
     "ac_ovp_v": 530.0,
