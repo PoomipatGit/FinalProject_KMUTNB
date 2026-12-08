@@ -34,6 +34,8 @@ class CanbusProtocol:
             raise ValueError("Unsupported CAN interface")
 
         self.is_running = False
+        self.command_database = {}
+        self.command_database_path = None
 
         print(f"CAN bus setup complete: {interface}")
 
@@ -51,6 +53,188 @@ class CanbusProtocol:
         ]
         self.bus.set_filters(my_filters)
         return res_id_int
+    def set_filter_from_csv(self, rx_identifier):
+
+        rx_bytes = bytes.fromhex(rx_identifier)
+
+        if len(rx_bytes) != 4:
+            raise ValueError(
+                "RX identifier must contain 4 bytes"
+            )
+
+        res_id_int = int.from_bytes(
+            rx_bytes,
+            byteorder="big"
+        )
+
+        if not 0 <= res_id_int <= 0x1FFFFFFF:
+            raise ValueError(
+                "Invalid 29-bit CAN identifier"
+            )
+
+        my_filters = [
+            {
+                "can_id": res_id_int,
+                "can_mask": 0x1FFFFFFF,
+                "extended": True
+            }
+        ]
+
+        self.bus.set_filters(my_filters)
+
+        return res_id_int
+    def select_filter(self, can_id, command_name=None):
+
+        # Priority 1: CSV RX template
+        if command_name is not None:
+            command = self.command_database.get(command_name)
+            if command is not None:
+                rx_row = command.get("RX")
+                if rx_row is not None:
+                    print("[CAN FILTER]: CSV method")
+                    return self.set_filter_from_csv(
+                        rx_row["Identifier"]
+                    )
+        # Priority 2: Legacy method
+        print("[CAN FILTER]: Legacy method")
+        return self.set_filter(can_id)
+    def match_response(self, response_data, expected_data):
+
+        expected_bytes = expected_data.strip().split()
+
+        # Validate template length
+        if len(expected_bytes) != 8:
+            raise ValueError(
+                "Expected RX template must contain 8 bytes"
+            )
+
+        # Convert template into byte values
+        # None represents a wildcard
+        pattern = [
+            None if token.lower() == "xx"
+            else int(token, 16)
+            for token in expected_bytes
+        ]
+
+        if any(
+            value is not None and not 0 <= value <= 255
+            for value in pattern
+        ):
+            raise ValueError("Invalid RX template byte")
+
+        # Validate received payload length
+        if len(response_data) != 8:
+            return False
+
+        # Compare each byte
+        for actual, expected in zip(response_data, pattern):
+
+            # Skip wildcard bytes
+            if expected is None:
+                continue
+
+            # Reject mismatched bytes
+            if actual != expected:
+                return False
+
+        return True
+    def load_command_database(self, csv_path):
+
+        df = pd.read_csv(
+            csv_path,
+            dtype=str,
+            keep_default_na=False
+        )
+
+        # Normalize column names
+        df.columns = df.columns.str.strip()
+        print("CSV Path:", os.path.abspath(csv_path))
+        with open(csv_path, "r", encoding="utf-8-sig") as f:
+            print(repr(f.readline()))
+        required_columns = [
+            "Name",
+            "TxRx",
+            "Identifier",
+            "CAN Data",
+            "Value",
+            "Comment",
+            "Action",
+            "AutoRead",
+            "Interval_ms"
+        ]
+
+        # Check required columns
+        for column in required_columns:
+            if column not in df.columns:
+                raise ValueError(
+                    f"Missing CSV column: {column}"
+                )
+
+        # Normalize important fields
+        df["Name"] = df["Name"].str.strip()
+        df["TxRx"] = df["TxRx"].str.strip().str.upper()
+        df["Action"] = df["Action"].str.strip().str.upper()
+        df["AutoRead"] = df["AutoRead"].str.strip().str.upper()
+
+        # Check duplicate Name + TxRx
+        if df.duplicated(subset=["Name", "TxRx"]).any():
+            raise ValueError(
+                "Duplicate Name and TxRx combination"
+            )
+
+        if (df["Name"] == "").any():
+            raise ValueError("Empty command name")
+
+        if not df["TxRx"].isin(["TX", "RX"]).all():
+            raise ValueError("Invalid TxRx value")
+
+        command_database = {}
+
+        # Group TX and RX by command name
+        for name, group in df.groupby("Name", sort=False):
+
+            tx = group[group["TxRx"] == "TX"]
+            rx = group[group["TxRx"] == "RX"]
+
+            # Every command must have one TX and one RX
+            if len(tx) != 1 or len(rx) != 1:
+                raise ValueError(
+                    f"Invalid TX/RX pair: {name}"
+                )
+
+            tx_row = tx.iloc[0].to_dict()
+            rx_row = rx.iloc[0].to_dict()
+
+            if tx_row["Action"] != rx_row["Action"]:
+                raise ValueError(
+                    f"TX/RX action mismatch: {name}"
+                )
+
+            command_database[name] = {
+                "TX": tx_row,
+                "RX": rx_row
+            }
+
+        # Update only after successful validation
+        self.command_database = command_database
+        self.command_database_path = csv_path
+
+        print(
+            f"[CAN DATABASE]: Loaded "
+            f"{len(self.command_database)} command pairs"
+        )
+
+        return self.command_database
+    def get_command_pair(self, name):
+
+        if name not in self.command_database:
+            raise KeyError(
+                f"CAN command not found: {name}"
+            )
+
+        command = self.command_database[name]
+
+        return command["TX"].copy(), command["RX"].copy()
     def message_pack(self,protno_hex,ptp,dstaddr_hex,srcaddr_hex,group_oct,func_code,reg_adds_high,reg_adds_low):
         #Pack message Identifier
         can_id = (
@@ -511,7 +695,56 @@ class CanbusProtocol:
         self.bus.shutdown()
     def shutdown(self):
         self.close()
+
 if __name__ == "__main__":
-    protocol = CanbusProtocol()
-    #protocol.message_sendandres_loop_frombits(protno_hex=0x061, ptp=1, dstaddr_hex=0x00, srcaddr_hex=0xF0, group_oct=0o0, 
-    #                                func_code=0x10,reg_adds_high=0x00, reg_adds_low=0x01, interval=0.5, timeout=1.0)#data
+
+    protocol = CanbusProtocol(interface="virtual")
+
+    try:
+
+        protocol.load_command_database(
+            "Required/NIUERA_CAN_V1_3.csv"
+        )
+
+        tx, rx = protocol.get_command_pair(
+            "Read_DC_Volt_Curr"
+        )
+
+        expected_data = rx["CAN Data"]
+
+        test_cases = {
+            "Correct response":
+                "42 F0 00 0F 0F A0 01 90",
+
+            "Different measurement":
+                "42 F0 00 0F 0B B8 01 2C",
+
+            "Wrong register":
+                "42 F0 00 01 08 FC 00 C8",
+
+            "Error status":
+                "42 F1 00 0F 00 00 00 00",
+
+            "Wrong function code":
+                "41 F0 00 0F 0F A0 01 90",
+
+            "Incomplete response":
+                "42 F0 00 0F"
+        }
+
+        print("\n===== EXPECTED RX =====")
+        print(expected_data)
+
+        print("\n===== RESPONSE MATCHING TEST =====")
+
+        for name, data in test_cases.items():
+
+            result = protocol.match_response(
+                bytes.fromhex(data),
+                expected_data
+            )
+
+            print(f"{name}: {result}")
+
+    finally:
+        protocol.shutdown()

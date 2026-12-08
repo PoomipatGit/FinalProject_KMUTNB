@@ -1,44 +1,43 @@
-﻿Name,TxRx,Identifier,CAN Data,Value,Comment,Action
-Read_AC_Phase_A,Tx,0C 20 07 80,10 00 00 01 00 00 00 00,--,Read AC phase A voltage & current,RUN
-Read_AC_Phase_B,Tx,0C 20 07 80,10 00 00 02 00 00 00 00,--,Read AC phase B voltage & current,RUN
-Read_AC_Phase_C,Tx,0C 20 07 80,10 00 00 03 00 00 00 00,--,Read AC phase C voltage & current,RUN
-Read_AC_Line_AB,Tx,0C 20 07 80,10 00 00 04 00 00 00 00,0.1 V,Read AC AB line voltage,RUN
-Read_AC_Line_BC,Tx,0C 20 07 80,10 00 00 05 00 00 00 00,0.1 V,Read AC BC line voltage,RUN
-Read_AC_Line_CA,Tx,0C 20 07 80,10 00 00 06 00 00 00 00,0.1 V,Read AC CA line voltage,RUN
-Read_Active_React_Pwr_A,Tx,0C 20 07 80,10 00 00 07 00 00 00 00,--,Read phase A active & reactive power,RUN
-Read_Active_React_Pwr_B,Tx,0C 20 07 80,10 00 00 08 00 00 00 00,--,Read phase B active & reactive power,RUN
-Read_Active_React_Pwr_C,Tx,0C 20 07 80,10 00 00 09 00 00 00 00,--,Read phase C active & reactive power,RUN
-Read_AC_Frequency,Tx,0C 20 07 80,10 00 00 0A 00 00 00 00,mHz,Read AC frequency,RUN
-Read_Ambient_Temp,Tx,0C 20 07 80,10 00 00 0B 00 00 00 00,0.001 °C,Read module panel temperature,RUN
-Read_Total_Active_Pwr,Tx,0C 20 07 80,10 00 00 0C 00 00 00 00,W,Read total active power,RUN
-Read_Total_React_Pwr,Tx,0C 20 07 80,10 00 00 0D 00 00 00 00,Var,Read total reactive power,RUN
-Read_Total_Appar_Pwr,Tx,0C 20 07 80,10 00 00 0E 00 00 00 00,VA,Read total apparent power,RUN
-Read_DC_Volt_Curr,Tx,0C 20 07 80,10 00 00 0F 00 00 00 00,--,Read DC side voltage (0.1V) & current (0.01A),RUN
-Read_Rated_Output_Pwr,Tx,0C 20 07 80,10 00 00 11 00 00 00 00,0.001 W,Read rated output power,RUN
-Read_Alarm_Status,Tx,0C 20 07 80,10 00 00 40 00 00 00 00,--,Read 32-bit module alarm & fault status,RUN
-Read_Group_Address,Tx,0C 20 07 80,10 00 00 43 00 00 00 00,--,Read group number and module address,RUN
-Read_Altitude_Setting,Tx,0C 20 07 80,10 00 00 4A 00 00 00 00,m,Read altitude derating setting,RUN
-Read_Software_Version,Tx,0C 20 07 80,10 00 00 56 00 00 00 00,--,Read firmware software version,RUN
-Set_Altitude,Tx,0C 20 07 80,03 00 00 17 xx xx xx xx,m,Set operating altitude,RUN
-Set_Group_Number,Tx,0C 20 07 80,03 00 00 1E xx xx xx xx,--,Set module group number,RUN
-Set_Addr_Mode_Dial,Tx,0C 20 07 80,03 00 00 1F 00 01 00 00,Dial,Set address mode: Dial switch (default),RUN
-Set_Addr_Mode_Auto,Tx,0C 20 07 80,03 00 00 1F 00 00 00 00,Auto,Set address mode: Automatic allocation,RUN
-Reset_AC_UV_OffGrid,Tx,0C 20 07 80,03 00 00 24 00 01 00 00,Reset,Reset AC undervoltage in off-grid mode,RUN
-Reset_DC_UV_Rectifier,Tx,0C 20 07 80,03 00 00 25 00 01 00 00,Reset,Reset DC undervoltage in rectifier mode,RUN
-Mode_Grid_Connected,Tx,0C 20 07 80,03 00 00 2F 00 00 00 00,Grid,Set mode: Grid-connected (Discharge DC->AC),RUN
-Mode_Off_Grid,Tx,0C 20 07 80,03 00 00 2F 00 01 00 00,Off-Grid,Set mode: Off-grid inverter,RUN
-Mode_Rectifier,Tx,0C 20 07 80,03 00 00 2F 00 02 00 00,Rectifier,Set mode: Rectifier (Charge AC->DC),RUN
-Power_ON,Tx,0C 20 07 80,03 00 00 30 00 00 00 00,Startup,Set module power startup (ON),RUN
-Power_OFF,Tx,0C 20 07 80,03 00 00 30 00 01 00 00,Shutdown,Set module power shutdown (OFF),RUN
-Reset_DC_Overvoltage,Tx,0C 20 07 80,03 00 00 31 00 01 00 00,Reset,Reset DC side overvoltage fault,RUN
-Reset_DC_UV_Inverter,Tx,0C 20 07 80,03 00 00 42 00 01 00 00,Reset,Reset DC undervoltage in inverter mode,RUN
-Reset_Short_Circuit,Tx,0C 20 07 80,03 00 00 44 00 01 00 00,Reset,Reset module short circuit fault,RUN
-Set_DC_Volt,Tx,0C 20 07 80,03 00 00 77 xx xx xx xx,V,Set DC link voltage (mV encoding),RUN
-Set_DC_Curr,Tx,0C 20 07 80,03 00 00 79 xx xx xx xx,A,Set signed DC current (mA encoding),RUN
-Set_AC_Active_Pwr,Tx,0C 20 07 80,03 00 00 80 xx xx xx xx,W,Control AC active power,RUN
-Set_AC_PF_Command,Tx,0C 20 07 80,03 00 00 83 00 A1 00 00,PF Mode,Enable power factor (PF) control command,RUN
-Set_AC_React_Pwr_Cmd,Tx,0C 20 07 80,03 00 00 83 00 A2 00 00,Var Mode,Enable reactive power control command,RUN
-Allow_Phase_Error,Tx,0C 20 07 80,03 00 00 85 00 01 00 00,Allowed,Allow AC phase sequence error (default),RUN
-Disallow_Phase_Error,Tx,0C 20 07 80,03 00 00 85 00 00 00 00,Not Allowed,Disallow AC phase sequence error,RUN
-Enable_Islanding,Tx,0C 20 07 80,03 00 00 86 00 00 00 00,Enable,Enable islanding detection (default),RUN
-Disable_Islanding,Tx,0C 20 07 80,03 00 00 86 00 01 00 00,Disable,Disable islanding detection,RUN
+﻿Name,TxRx,Identifier,CAN Data,Value,Comment,Action,AutoRead,Interval_ms
+Read_AC_Phase_A,Tx,0C 20 07 80,10 00 00 01 00 00 00 00,--,Read AC phase A voltage & current,Read,TRUE,200
+Read_AC_Phase_B,Tx,0C 20 07 80,10 00 00 02 00 00 00 00,--,Read AC phase B voltage & current,Read,TRUE,200
+Read_AC_Phase_C,Tx,0C 20 07 80,10 00 00 03 00 00 00 00,--,Read AC phase C voltage & current,Read,TRUE,200
+Read_AC_Line_AB,Tx,0C 20 07 80,10 00 00 04 00 00 00 00,0.1 V,Read AC AB line voltage,Read,TRUE,500
+Read_AC_Line_BC,Tx,0C 20 07 80,10 00 00 05 00 00 00 00,0.1 V,Read AC BC line voltage,Read,TRUE,500
+Read_AC_Line_CA,Tx,0C 20 07 80,10 00 00 06 00 00 00 00,0.1 V,Read AC CA line voltage,Read,TRUE,500
+Read_Active_React_Pwr_A,Tx,0C 20 07 80,10 00 00 07 00 00 00 00,--,Read phase A active & reactive power,Read,TRUE,200
+Read_Active_React_Pwr_B,Tx,0C 20 07 80,10 00 00 08 00 00 00 00,--,Read phase B active & reactive power,Read,TRUE,200
+Read_Active_React_Pwr_C,Tx,0C 20 07 80,10 00 00 09 00 00 00 00,--,Read phase C active & reactive power,Read,TRUE,200
+Read_AC_Frequency,Tx,0C 20 07 80,10 00 00 0A 00 00 00 00,mHz,Read AC frequency,Read,TRUE,500
+Read_Ambient_Temp,Tx,0C 20 07 80,10 00 00 0B 00 00 00 00,0.001 °C,Read module panel temperature,Read,TRUE,1000
+Read_Total_Active_Pwr,Tx,0C 20 07 80,10 00 00 0C 00 00 00 00,W,Read total active power,Read,TRUE,200
+Read_Total_React_Pwr,Tx,0C 20 07 80,10 00 00 0D 00 00 00 00,Var,Read total reactive power,Read,TRUE,200
+Read_Total_Appar_Pwr,Tx,0C 20 07 80,10 00 00 0E 00 00 00 00,VA,Read total apparent power,Read,TRUE,200
+Read_DC_Volt_Curr,Tx,0C 20 07 80,10 00 00 0F 00 00 00 00,--,Read DC side voltage (0.1V) & current (0.01A),Read,TRUE,20
+Read_Rated_Output_Pwr,Tx,0C 20 07 80,10 00 00 11 00 00 00 00,0.001 W,Read rated output power,Read,TRUE,Once
+Read_Alarm_Status,Tx,0C 20 07 80,10 00 00 40 00 00 00 00,--,Read 32-bit module alarm & fault status,Read,TRUE,100
+Read_Group_Address,Tx,0C 20 07 80,10 00 00 43 00 00 00 00,--,Read group number and module address,Read,FALSE,Once
+Read_Altitude_Setting,Tx,0C 20 07 80,10 00 00 4A 00 00 00 00,m,Read altitude derating setting,Read,FALSE,Once
+Read_Software_Version,Tx,0C 20 07 80,10 00 00 56 00 00 00 00,--,Read firmware software version,Read,FALSE,Once
+Set_Altitude,Tx,0C 20 07 80,03 00 00 17 xx xx xx xx,m,Set operating altitude,Set,FALSE,-0
+Set_Addr_Mode_Dial,Tx,0C 20 07 80,03 00 00 1F 00 01 00 00,Dial,Set address mode: Dial switch (default),Set,FALSE,-
+Set_Addr_Mode_Auto,Tx,0C 20 07 80,03 00 00 1F 00 00 00 00,Auto,Set address mode: Automatic allocation,Set,FALSE,-
+Reset_AC_UV_OffGrid,Tx,0C 20 07 80,03 00 00 24 00 01 00 00,Reset,Reset AC undervoltage in off-grid mode,Reset,FALSE,-
+Reset_DC_UV_Rectifier,Tx,0C 20 07 80,03 00 00 25 00 01 00 00,Reset,Reset DC undervoltage in rectifier mode,Reset,FALSE,-
+Mode_Grid_Connected,Tx,0C 20 07 80,03 00 00 2F 00 00 00 00,Grid,Set mode: Grid-connected (Discharge DC->AC),Set,FALSE,-
+Mode_Off_Grid,Tx,0C 20 07 80,03 00 00 2F 00 01 00 00,Off-Grid,Set mode: Off-grid inverter,Set,FALSE,-
+Mode_Rectifier,Tx,0C 20 07 80,03 00 00 2F 00 02 00 00,Rectifier,Set mode: Rectifier (Charge AC->DC),Set,FALSE,-
+Power_ON,Tx,0C 20 07 80,03 00 00 30 00 00 00 00,Startup,Set module power startup (ON),Set,FALSE,-
+Power_OFF,Tx,0C 20 07 80,03 00 00 30 00 01 00 00,Shutdown,Set module power shutdown (OFF),Set,FALSE,-
+Reset_DC_Overvoltage,Tx,0C 20 07 80,03 00 00 31 00 01 00 00,Reset,Reset DC side overvoltage fault,Reset,FALSE,-
+Reset_DC_UV_Inverter,Tx,0C 20 07 80,03 00 00 42 00 01 00 00,Reset,Reset DC undervoltage in inverter mode,Reset,FALSE,-
+Reset_Short_Circuit,Tx,0C 20 07 80,03 00 00 44 00 01 00 00,Reset,Reset module short circuit fault,Set,FALSE,-
+Set_DC_Volt,Tx,0C 20 07 80,03 00 00 77 xx xx xx xx,V,Set DC link voltage (mV encoding),Set,FALSE,-
+Set_DC_Curr,Tx,0C 20 07 80,03 00 00 79 xx xx xx xx,A,Set signed DC current (mA encoding),Set,FALSE,-
+Set_AC_Active_Pwr,Tx,0C 20 07 80,03 00 00 80 xx xx xx xx,W,Control AC active power,Set,FALSE,-
+Set_AC_PF_Command,Tx,0C 20 07 80,03 00 00 83 00 A1 00 00,PF Mode,Enable power factor (PF) control command,Set,FALSE,-
+Set_AC_React_Pwr_Cmd,Tx,0C 20 07 80,03 00 00 83 00 A2 00 00,Var Mode,Enable reactive power control command,Set,FALSE,-
+Allow_Phase_Error,Tx,0C 20 07 80,03 00 00 85 00 01 00 00,Allowed,Allow AC phase sequence error (default),Set,FALSE,-
+Disallow_Phase_Error,Tx,0C 20 07 80,03 00 00 85 00 00 00 00,Not Allowed,Disallow AC phase sequence error,Set,FALSE,-
+Enable_Islanding,Tx,0C 20 07 80,03 00 00 86 00 00 00 00,Enable,Enable islanding detection (default),Set,FALSE,-
+Disable_Islanding,Tx,0C 20 07 80,03 00 00 86 00 01 00 00,Disable,Disable islanding detection,Set,FALSE,-
