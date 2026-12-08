@@ -118,16 +118,14 @@ class OperationPage(BasePage):
         self.ch3_active = tk.BooleanVar(value=False)
         self.ch4_active = tk.BooleanVar(value=False)
 
-        # Build Main UI Structure
+        # Build Main UI Structure (Modified GUI Layout)
         self.setup_main_containers()
-        self.setup_stage_selector()         # Row 0, Col 0 (Direction + Stage)
-        self.setup_control_parameters()     # Row 1, Col 0
-        self.setup_dc_side_monitor()        # Row 0-1, Col 1
-        self.setup_ac_side_monitor()        # Row 0-1, Col 2
-        self.setup_limit_parameters()       # Row 0-1, Col 3
+        self.setup_stage_selector()         # Row 0, Col 0-1 (Direction + Stage)
+        self.setup_control_parameters()     # Row 1, Col 0-1 (Expanded Voltage Control)
+        self.setup_dc_side_monitor()        # Row 0-1, Col 2
+        self.setup_ac_side_monitor()        # Row 0-1, Col 3
         self.setup_time_series_plot()       # Row 2-4, Col 0-2
-        self.setup_datalogger()             # Row 2, Col 3
-        self.setup_command_list()           # Row 3, Col 3
+        self.setup_limit_parameters()       # Row 2-3, Col 3 (Moved from Row 0-1)
         self.setup_plot_controls()          # Row 4, Col 3
 
         # Load initial limits, resolve default sequence, and start single polling loop
@@ -148,7 +146,7 @@ class OperationPage(BasePage):
         self.apply_parameters()
 
     # =========================================================================
-    # Grid Layout & Top-Left Combined Selector (Row 0, Col 0)
+    # Grid Layout & Top-Left Combined Selector (Row 0, Col 0-1)
     # =========================================================================
 
     def setup_main_containers(self):
@@ -161,67 +159,52 @@ class OperationPage(BasePage):
         self.grid_container.grid_rowconfigure(1, weight=3, uniform="rows")
         self.grid_container.grid_rowconfigure((2, 3, 4), weight=2, uniform="rows")
 
-        reserved_cells = {
-            (0, 0), (1, 0),
-            (0, 1), (1, 1),
-            (0, 2), (1, 2),
-            (0, 3), (1, 3),
-        }
-
-        for row in range(5):
-            for col in range(4):
-                if (row, col) in reserved_cells:
-                    continue
-                cell_frame = tk.Frame(self.grid_container, bg="#E0E0E0", bd=1, relief="solid")
-                cell_frame.grid(row=row, column=col, sticky="nsew", padx=2, pady=2)
-
     def setup_stage_selector(self):
-        """Combined Power Mode (Source/Sink/Seamless) & System Stage selector in Row 0, Col 0."""
+        """Combined Power Mode (Source/Sink/Seamless) & System Stage selector in Row 0, Col 0-1."""
         self.stage_container = tk.Frame(self.grid_container, bg=self.label_color, bd=1, relief="solid")
-        self.stage_container.grid(row=0, column=0, sticky="nsew", padx=2, pady=2)
+        self.stage_container.grid(row=0, column=0, columnspan=2, sticky="nsew", padx=2, pady=2)
 
         self.stage_container.grid_rowconfigure((0, 1), weight=1)
-        self.stage_container.grid_columnconfigure(0, weight=1)  # Left spacer
-        self.stage_container.grid_columnconfigure(1, weight=0)  # Labels
-        self.stage_container.grid_columnconfigure(2, weight=0)  # Dropdowns
-        self.stage_container.grid_columnconfigure(3, weight=1)  # Right spacer
+        self.stage_container.grid_columnconfigure(0, weight=0)  # Labels
+        self.stage_container.grid_columnconfigure(1, weight=0)  # Dropdowns
+        self.stage_container.grid_columnconfigure(2, weight=1)  # Right spacer
 
         # Row 0: Power Direction / Operating Quadrant (Source, Sink, Seamless)
         tk.Label(
             self.stage_container, text="Power Mode :",
             font=("Helvetica", 9, "bold"), bg=self.label_color, fg="#FFFFFF"
-        ).grid(row=0, column=1, sticky="e", padx=(0, 5), pady=(2, 1))
+        ).grid(row=0, column=0, sticky="e", padx=(14, 5), pady=(2, 1))
 
         self.dir_dropdown = ttk.Combobox(
             self.stage_container, textvariable=self.operation_dir_var,
             values=["Source", "Sink (On-Grid)", "Sink (Off-Grid)", "Seamless"],
             state="readonly", width=13, font=("Helvetica", 8, "bold")
         )
-        self.dir_dropdown.grid(row=0, column=2, sticky="w", pady=(2, 1))
+        self.dir_dropdown.grid(row=0, column=1, sticky="w", pady=(2, 1))
         self.dir_dropdown.bind("<<ComboboxSelected>>", self.on_direction_change)
 
         # Row 1: System Stage (Output, Ping, Standby)
         tk.Label(
             self.stage_container, text="System Stage :",
             font=("Helvetica", 9, "bold"), bg=self.label_color, fg="#FFFFFF"
-        ).grid(row=1, column=1, sticky="e", padx=(0, 5), pady=(1, 2))
+        ).grid(row=1, column=0, sticky="e", padx=(14, 5), pady=(1, 2))
 
         self.stage_dropdown = ttk.Combobox(
             self.stage_container, textvariable=self.system_stage_var,
             values=["Run", "Ping", "Standby"], state="readonly",
             width=9, font=("Helvetica", 8, "bold")
         )
-        self.stage_dropdown.grid(row=1, column=2, sticky="w", pady=(1, 2))
+        self.stage_dropdown.grid(row=1, column=1, sticky="w", pady=(1, 2))
         self.stage_dropdown.bind("<<ComboboxSelected>>", self.on_stage_change)
 
     # =========================================================================
-    # Control Parameter Box (Row 1, Col 0)
+    # Control Parameter Box (Row 1, Col 0-1 — Horizontal Expanded Layout)
     # =========================================================================
 
     def setup_control_parameters(self):
-        """Control Parameter Box placed in Row 1, Col 0."""
+        """Expanded Horizontal Control Parameter Box placed in Row 1, Col 0-1."""
         self.ctrl_frame = tk.Frame(self.grid_container, bg=self.label_color, bd=1, relief="solid")
-        self.ctrl_frame.grid(row=1, column=0, sticky="nsew", padx=2, pady=2)
+        self.ctrl_frame.grid(row=1, column=0, columnspan=2, sticky="nsew", padx=2, pady=2)
 
         lbl_title = tk.Label(
             self.ctrl_frame,
@@ -232,107 +215,106 @@ class OperationPage(BasePage):
         )
         lbl_title.pack(side="top", pady=(2, 0))
 
-        top_sel_frame = tk.Frame(self.ctrl_frame, bg=self.label_color)
-        top_sel_frame.pack(side="top", fill="x", padx=6, pady=1)
-        top_sel_frame.grid_columnconfigure(0, weight=1)
-        top_sel_frame.grid_columnconfigure(1, weight=0)
+        # Horizontal 3-column body: [Left: Selectors] | [Center: Dynamic Form/Voltage] | [Right: Buttons]
+        body_frame = tk.Frame(self.ctrl_frame, bg=self.label_color)
+        body_frame.pack(side="top", fill="both", expand=True, padx=6, pady=(2, 6))
+        body_frame.grid_rowconfigure(0, weight=1)
+        body_frame.grid_columnconfigure(0, weight=0)
+        body_frame.grid_columnconfigure(1, weight=1)
+        body_frame.grid_columnconfigure(2, weight=0)
 
-        # Category Dropdown
+        # --- Left Column: Category & Control Dropdowns ---
+        top_sel_frame = tk.Frame(body_frame, bg=self.label_color)
+        top_sel_frame.grid(row=0, column=0, sticky="ns", padx=(2, 8))
+        top_sel_frame.grid_rowconfigure((0, 5), weight=1)
+
         tk.Label(
-            top_sel_frame, text="Category :", font=("Helvetica", 8, "bold"),
+            top_sel_frame, text="Category :", font=("Helvetica", 9, "bold"),
             bg=self.label_color, fg="#FFFFFF"
-        ).grid(row=0, column=0, sticky="w", pady=1)
+        ).grid(row=1, column=0, sticky="w", pady=(0, 2))
 
         self.category_dropdown = ttk.Combobox(
             top_sel_frame,
             textvariable=self.category_var,
             values=list(self.MODE_HIERARCHY.keys()),
             state="readonly",
-            width=8,
-            font=("Helvetica", 8, "bold")
+            width=9,
+            font=("Helvetica", 9, "bold")
         )
-        self.category_dropdown.grid(row=0, column=1, padx=2, pady=1, sticky="w")
+        self.category_dropdown.grid(row=2, column=0, sticky="w", pady=(0, 10))
         self.category_dropdown.bind("<<ComboboxSelected>>", self.on_category_change)
 
-        # Control Sub-Mode Dropdown
         tk.Label(
-            top_sel_frame, text="Control :", font=("Helvetica", 8, "bold"),
+            top_sel_frame, text="Control :", font=("Helvetica", 9, "bold"),
             bg=self.label_color, fg="#FFFFFF"
-        ).grid(row=1, column=0, sticky="w", pady=1)
+        ).grid(row=3, column=0, sticky="w", pady=(0, 2))
 
         self.sub_mode_dropdown = ttk.Combobox(
             top_sel_frame,
             textvariable=self.sub_mode_var,
             values=self.MODE_HIERARCHY["Fixed"],
             state="readonly",
-            width=8,
-            font=("Helvetica", 8, "bold")
+            width=9,
+            font=("Helvetica", 9, "bold")
         )
-        self.sub_mode_dropdown.grid(row=1, column=1, padx=2, pady=1, sticky="w")
+        self.sub_mode_dropdown.grid(row=4, column=0, sticky="w")
         self.sub_mode_dropdown.bind("<<ComboboxSelected>>", self.on_sub_mode_change)
 
-                # Bottom Config and Update Buttons
-        self.seq_btn_frame = tk.Frame(
-            self.ctrl_frame, bg=self.label_color
-        )
-        self.seq_btn_frame.pack(
-            side="bottom", fill="x", padx=6, pady=(1, 3)
-        )
+        # --- Center Column: Dynamic Form Container (Hero Voltage Display) ---
+        self.form_container = tk.Frame(body_frame, bg=self.label_color)
+        self.form_container.grid(row=0, column=1, sticky="nsew", padx=4)
 
-        self.seq_btn_frame.columnconfigure(0, weight=1, uniform="seq")
-        self.seq_btn_frame.columnconfigure(1, weight=1, uniform="seq")
+        # --- Right Column: UPDATE (Top) and Config (Bottom) Buttons ---
+        self.seq_btn_frame = tk.Frame(body_frame, bg=self.label_color)
+        self.seq_btn_frame.grid(row=0, column=2, sticky="ns", padx=(8, 2), pady=(4, 2))
+        self.seq_btn_frame.grid_columnconfigure(0, weight=1)
+        self.seq_btn_frame.grid_rowconfigure(0, weight=3)
+        self.seq_btn_frame.grid_rowconfigure(1, weight=2)
 
-        # Config Button
-        self.btn_seq = tk.Button(
-            self.seq_btn_frame,
-            text="Config",
-            font=("Helvetica", 8, "bold"),
-            bg=self.button_color,
-            fg="#FFFFFF",
-            activebackground=self.accent_color,
-            activeforeground="#FFFFFF",
-            relief="groove",
-            bd=1,
-            pady=1,
-            cursor="hand2",
-            command=self.open_sequence_config
-        )
-        self.btn_seq.grid(
-            row=0, column=0, sticky="ew", padx=(0, 2)
-        )
-
-        # Update Button
+        # Update Button (Top, prominent)
         self.btn_update = tk.Button(
             self.seq_btn_frame,
-            text="Update",
-            font=("Helvetica", 8, "bold"),
+            text="UPDATE",
+            font=("Helvetica", 10, "bold"),
             bg=self.button_color,
             fg="#FFFFFF",
             activebackground=self.accent_color,
             activeforeground="#FFFFFF",
             relief="groove",
-            bd=1,
-            pady=1,
+            bd=2,
+            width=10,
             cursor="hand2",
             command=self.apply_parameters
         )
-        self.btn_update.grid(
-            row=0, column=1, sticky="ew", padx=(2, 0)
-        )
+        self.btn_update.grid(row=0, column=0, sticky="nsew", pady=(0, 6))
 
-        # Dynamic Form Container
-        self.form_container = tk.Frame(self.ctrl_frame, bg=self.label_color)
-        self.form_container.pack(side="top", fill="both", expand=True, padx=6, pady=0)
+        # Config Button (Bottom)
+        self.btn_seq = tk.Button(
+            self.seq_btn_frame,
+            text="Config",
+            font=("Helvetica", 9, "bold"),
+            bg=self.button_color,
+            fg="#FFFFFF",
+            activebackground=self.accent_color,
+            activeforeground="#FFFFFF",
+            relief="groove",
+            bd=2,
+            width=10,
+            cursor="hand2",
+            command=self.open_sequence_config
+        )
+        self.btn_seq.grid(row=1, column=0, sticky="nsew")
+
         self.render_parameter_inputs()
 
     # =========================================================================
-    # Merged Display Panels (DC Side & AC Side)
+    # Merged Display Panels (DC Side & AC Side — Shifted Right to Col 2 & Col 3)
     # =========================================================================
 
     def setup_dc_side_monitor(self):
-        """Merged Box (Row 0-1, Col 1) to display DC Side telemetry."""
+        """Merged Box (Row 0-1, Col 2) to display DC Side telemetry."""
         self.dc_frame = tk.Frame(self.grid_container, bg=self.label_color, bd=1, relief="solid")
-        self.dc_frame.grid(row=0, column=1, rowspan=2, sticky="nsew", padx=2, pady=2)
+        self.dc_frame.grid(row=0, column=2, rowspan=2, sticky="nsew", padx=2, pady=2)
 
         tk.Label(
             self.dc_frame, text="DC Side", font=("Helvetica", 10, "bold"),
@@ -385,10 +367,11 @@ class OperationPage(BasePage):
             fg="#AAAAAA"
         )
         self.regulation_lbl.pack(side="right")
+
     def setup_ac_side_monitor(self):
-        """Merged Box (Row 0-1, Col 2) to display AC Side telemetry."""
+        """Merged Box (Row 0-1, Col 3) to display AC Side telemetry."""
         self.ac_frame = tk.Frame(self.grid_container, bg=self.label_color, bd=1, relief="solid")
-        self.ac_frame.grid(row=0, column=2, rowspan=2, sticky="nsew", padx=2, pady=2)
+        self.ac_frame.grid(row=0, column=3, rowspan=2, sticky="nsew", padx=2, pady=2)
 
         tk.Label(
             self.ac_frame, text="AC Side", font=("Helvetica", 10, "bold"),
@@ -417,13 +400,13 @@ class OperationPage(BasePage):
         ).grid(row=row_idx, column=1, sticky="e", padx=2, pady=1)
 
     # =========================================================================
-    # Limit Parameter Box (Row 0-1, Col 3)
+    # Limit Parameter Box (Moved to Row 2-3, Col 3)
     # =========================================================================
 
     def setup_limit_parameters(self):
-        """Merged Box (Row 0-1, Col 3) for Pos/Neg limits with manual UPDATE button."""
+        """Merged Box (Row 2-3, Col 3) for Pos/Neg limits with manual UPDATE button."""
         self.limit_frame = tk.Frame(self.grid_container, bg=self.label_color, bd=1, relief="solid")
-        self.limit_frame.grid(row=0, column=3, rowspan=2, sticky="nsew", padx=2, pady=2)
+        self.limit_frame.grid(row=2, column=3, rowspan=2, sticky="nsew", padx=2, pady=2)
 
         tk.Label(
             self.limit_frame, text="Limit parameter", font=("Helvetica", 9, "bold"),
@@ -485,13 +468,13 @@ class OperationPage(BasePage):
         )
 
     # =========================================================================
-    # Plot, Log, Command List & Plot Controls (Rows 2-4)
+    # Plot & Plot Controls (Rows 2-4)
     # =========================================================================
 
     def setup_time_series_plot(self):
         # สร้างกรอบหลักสำหรับวางกราฟ Time-Series (Row 2-4, Col 0-2)
         self.plot_container = tk.Frame(self.grid_container, bg="#000000", bd=1, relief="solid")
-        self.plot_container.grid(row=2, column=0, rowspan=4, columnspan=3, sticky="nsew", padx=2, pady=2)
+        self.plot_container.grid(row=2, column=0, rowspan=3, columnspan=3, sticky="nsew", padx=2, pady=2)
 
         # แถบด้านบนสำหรับวาง Dropdown เลือกแสดงผล (Both / Voltage / Current)
         plot_header = tk.Frame(self.plot_container, bg="#0B1A24")
@@ -618,24 +601,6 @@ class OperationPage(BasePage):
 
         # ตั้งเวลาเรียกตัวเองซ้ำทุกๆ 100 ms
         self.after(self.plot_interval_ms , self.update_time_series_plot)
-
-    def setup_datalogger(self):
-        self.log_container = tk.Frame(self.grid_container, bg="#000000", bd=1, relief="solid")
-        self.log_container.grid(row=2, column=3, sticky="nsew", padx=2, pady=2)
-
-        tk.Label(
-            self.log_container, text="[ System Log Area ]",
-            font=("Helvetica", 9, "bold"), bg="#000000", fg="#555555"
-        ).pack(expand=True)
-
-    def setup_command_list(self):
-        self.cmd_list_container = tk.Frame(self.grid_container, bg="#000000", bd=1, relief="solid")
-        self.cmd_list_container.grid(row=3, column=3, sticky="nsew", padx=2, pady=2)
-
-        tk.Label(
-            self.cmd_list_container, text="[ Command List Area ]",
-            font=("Helvetica", 9, "bold"), bg="#000000", fg="#555555"
-        ).pack(expand=True)
 
     def setup_plot_controls(self):
         self.plot_ctrl_frame = tk.Frame(self.grid_container, bg=self.label_color, bd=1, relief="solid")
@@ -818,6 +783,60 @@ class OperationPage(BasePage):
         widget.bind("<Button-4>", _on_scroll)
         widget.bind("<Button-5>", _on_scroll)
 
+    def _build_hero_input(self, parent, title_text, var, unit_text, step=1.0, min_v=0.0, max_v=1000.0):
+        """Large prominent dark readout/input box for primary setpoint (Voltage / Current)."""
+        tk.Label(
+            parent,
+            text=title_text,
+            font=("Helvetica", 14, "bold"),
+            bg=self.label_color,
+            fg="#FFFFFF"
+        ).pack(side="top", pady=(0, 3))
+
+        display_box = tk.Frame(
+            parent,
+            bg="#262A2E",
+            bd=1,
+            relief="solid",
+            highlightthickness=1,
+            highlightbackground="#0B2E42"
+        )
+        display_box.pack(side="top", fill="both", expand=True, padx=2, pady=(0, 2))
+
+        inner_val = tk.Frame(display_box, bg="#262A2E")
+        inner_val.pack(expand=True)
+
+        entry = tk.Entry(
+            inner_val,
+            textvariable=var,
+            width=5,
+            font=("Helvetica", 30, "bold"),
+            justify="right",
+            bd=0,
+            highlightthickness=0,
+            bg="#262A2E",
+            fg="#FFE600",
+            insertbackground="#FFE600"
+        )
+        entry.pack(side="left", padx=(4, 4))
+        entry.bind("<Return>", lambda e: self.apply_parameters())
+
+        unit_lbl = tk.Label(
+            inner_val,
+            text=unit_text,
+            font=("Helvetica", 28, "bold"),
+            bg="#262A2E",
+            fg="#FFE600"
+        )
+        unit_lbl.pack(side="left", padx=(0, 6))
+
+        for w in (display_box, inner_val, entry, unit_lbl):
+            self._bind_scrollable(w, var, step=step, min_val=min_v, max_val=max_v)
+        for w in (display_box, inner_val, unit_lbl):
+            w.bind("<Button-1>", lambda e: entry.focus_set())
+
+        return entry
+
     def _build_scroll_row(self, parent, row_idx, label_text, var, unit_text, step=1.0, min_v=-1000.0, max_v=1000.0):
         """Creates a single active, mouse-wheel scrollable parameter row."""
         parent.grid_rowconfigure(row_idx, weight=1)
@@ -857,6 +876,9 @@ class OperationPage(BasePage):
         for widget in self.form_container.winfo_children():
             widget.destroy()
 
+        inner = tk.Frame(self.form_container, bg=self.label_color)
+        inner.pack(fill="both", expand=True)
+
         direction = self.operation_dir_var.get()
         category = self.category_var.get()
         sub_mode = self.sub_mode_var.get()
@@ -871,21 +893,21 @@ class OperationPage(BasePage):
                 else "No file selected"
             )
             tk.Label(
-                self.form_container,
+                inner,
                 text="Active Sequence File:",
-                font=("Helvetica", 8, "bold"),
+                font=("Helvetica", 9, "bold"),
                 bg=self.label_color,
                 fg="#DCE2E8",
-            ).pack(pady=(4, 1))
+            ).pack(pady=(16, 4))
 
             tk.Label(
-                self.form_container,
+                inner,
                 text=file_display,
-                font=("Helvetica", 9, "bold"),
+                font=("Helvetica", 10, "bold"),
                 bg="#002233",
                 fg="#00FFCC",
                 padx=8,
-                pady=3,
+                pady=6,
                 relief="groove",
                 bd=1,
             ).pack(fill="x", padx=6, pady=2)
@@ -895,12 +917,12 @@ class OperationPage(BasePage):
         # CASE 2: SINK (OFF-GRID) -> AC Grid-Forming Voltage & Frequency
         # ---------------------------------------------------------------------
         if direction == "Sink (Off-Grid)":
-            self.form_container.grid_columnconfigure(0, weight=1)
-            self.form_container.grid_columnconfigure((1, 2), weight=0)
-            self._build_scroll_row(self.form_container, 0, "AC Volt :", self.set_ac_volt_var, "V", step=1.0, min_v=340.0, max_v=420.0)
-            self._build_scroll_row(self.form_container, 1, "AC Freq :", self.set_ac_freq_var, "Hz", step=0.5, min_v=50.0, max_v=60.0)
+            inner.grid_columnconfigure(0, weight=1)
+            inner.grid_columnconfigure((1, 2), weight=0)
+            self._build_scroll_row(inner, 0, "AC Volt :", self.set_ac_volt_var, "V", step=1.0, min_v=340.0, max_v=420.0)
+            self._build_scroll_row(inner, 1, "AC Freq :", self.set_ac_freq_var, "Hz", step=0.5, min_v=50.0, max_v=60.0)
             tk.Label(
-                self.form_container, text="⚠ Disconnect utility grid in Off-Grid!",
+                inner, text="⚠ Disconnect utility grid in Off-Grid!",
                 font=("Helvetica", 7, "bold"), bg=self.label_color, fg="#FFCC00"
             ).grid(row=2, column=0, columnspan=3, pady=(2, 0))
             return
@@ -909,52 +931,51 @@ class OperationPage(BasePage):
         # CASE 3: FIXED MODE (Source, Sink On-Grid, Seamless)
         # ---------------------------------------------------------------------
         if category == "Fixed":
-            self.form_container.grid_columnconfigure(0, weight=1)
-            self.form_container.grid_columnconfigure((1, 2), weight=0)
-
             i_min = -78.0 if direction in ("Sink (On-Grid)", "Seamless") else 0.0
             i_max = 0.0 if direction == "Sink (On-Grid)" else 73.5
 
             if sub_mode == "CV":
                 if self.set_volt_var.get() == "-":
                     self.set_volt_var.set("0.0")
-                self._build_scroll_row(self.form_container, 0, "Voltage :", self.set_volt_var, "V", step=1.0, min_v=0.0, max_v=1000.0)
+                self._build_hero_input(inner, "VOLTAGE:", self.set_volt_var, "V", step=1.0, min_v=0.0, max_v=1000.0)
 
             elif sub_mode == "CC":
                 if self.set_curr_var.get() == "-":
                     self.set_curr_var.set("0.0")
-                self._build_scroll_row(self.form_container, 0, "Current :", self.set_curr_var, "A", step=0.5, min_v=i_min, max_v=i_max)
+                self._build_hero_input(inner, "CURRENT:", self.set_curr_var, "A", step=0.5, min_v=i_min, max_v=i_max)
 
             elif sub_mode == "CP":
+                inner.grid_columnconfigure(0, weight=1)
+                inner.grid_columnconfigure((1, 2), weight=0)
                 if self.set_pwr_var.get() == "-":
                     self.set_pwr_var.set("0.0")
                 if self.set_volt_var.get() == "-":
                     self.set_volt_var.set("400.0")
-                self._build_scroll_row(self.form_container, 0, "Power (P) :", self.set_pwr_var, "W", step=50.0, min_v=-22000.0, max_v=22000.0)
-                self._build_scroll_row(self.form_container, 1, "Voltage :", self.set_volt_var, "V", step=5.0, min_v=150.0, max_v=1000.0)
+                self._build_scroll_row(inner, 0, "Power (P) :", self.set_pwr_var, "W", step=50.0, min_v=-22000.0, max_v=22000.0)
+                self._build_scroll_row(inner, 1, "Voltage :", self.set_volt_var, "V", step=5.0, min_v=150.0, max_v=1000.0)
                 if direction in ("Sink (On-Grid)", "Seamless"):
-                    self._build_scroll_row(self.form_container, 2, "Reactive (Q):", self.set_q_var, "Var", step=50.0, min_v=-10500.0, max_v=10500.0)
+                    self._build_scroll_row(inner, 2, "Reactive (Q):", self.set_q_var, "Var", step=50.0, min_v=-10500.0, max_v=10500.0)
 
         # ---------------------------------------------------------------------
         # CASE 4: STEP MODE (CV, CC, and CP)
         # ---------------------------------------------------------------------
         elif category == "Step":
-            self.form_container.grid_columnconfigure((0, 3), weight=1)
-            self.form_container.grid_columnconfigure((1, 2, 4, 5), weight=0)
+            inner.grid_columnconfigure((0, 3), weight=1)
+            inner.grid_columnconfigure((1, 2, 4, 5), weight=0)
 
             if sub_mode in ("CV", "CC"):
                 unit = "A" if sub_mode == "CC" else "V"
-                self._build_step_cell(self.form_container, 0, 0, "Min :", self.step_min_var, unit, step=1.0, min_v=-1000.0, max_v=1000.0)
-                self._build_step_cell(self.form_container, 1, 0, "Max :", self.step_max_var, unit, step=1.0, min_v=-1000.0, max_v=1000.0)
-                self._build_step_cell(self.form_container, 0, 3, "Step :", self.step_size_var, unit, step=0.5, min_v=0.1, max_v=500.0)
-                self._build_step_cell(self.form_container, 1, 3, "Total T:", self.step_time_var, "s", step=1.0, min_v=0.5, max_v=3600.0)
+                self._build_step_cell(inner, 0, 0, "Min :", self.step_min_var, unit, step=1.0, min_v=-1000.0, max_v=1000.0)
+                self._build_step_cell(inner, 1, 0, "Max :", self.step_max_var, unit, step=1.0, min_v=-1000.0, max_v=1000.0)
+                self._build_step_cell(inner, 0, 3, "Step :", self.step_size_var, unit, step=0.5, min_v=0.1, max_v=500.0)
+                self._build_step_cell(inner, 1, 3, "Total T:", self.step_time_var, "s", step=1.0, min_v=0.5, max_v=3600.0)
 
             elif sub_mode == "CP":
-                self._build_step_cell(self.form_container, 0, 0, "Min P:", self.step_pwr_min_var, "W", step=50.0, min_v=-22000.0, max_v=22000.0)
-                self._build_step_cell(self.form_container, 1, 0, "Max P:", self.step_pwr_max_var, "W", step=50.0, min_v=-22000.0, max_v=22000.0)
-                self._build_step_cell(self.form_container, 2, 0, "V Cap:", self.step_vi_lim_var, "V", step=5.0, min_v=150.0, max_v=1000.0)
-                self._build_step_cell(self.form_container, 0, 3, "Step :", self.step_size_var, "W", step=10.0, min_v=1.0, max_v=5000.0)
-                self._build_step_cell(self.form_container, 1, 3, "Total T:", self.step_time_var, "s", step=1.0, min_v=0.5, max_v=3600.0)
+                self._build_step_cell(inner, 0, 0, "Min P:", self.step_pwr_min_var, "W", step=50.0, min_v=-22000.0, max_v=22000.0)
+                self._build_step_cell(inner, 1, 0, "Max P:", self.step_pwr_max_var, "W", step=50.0, min_v=-22000.0, max_v=22000.0)
+                self._build_step_cell(inner, 2, 0, "V Cap:", self.step_vi_lim_var, "V", step=5.0, min_v=150.0, max_v=1000.0)
+                self._build_step_cell(inner, 0, 3, "Step :", self.step_size_var, "W", step=10.0, min_v=1.0, max_v=5000.0)
+                self._build_step_cell(inner, 1, 3, "Total T:", self.step_time_var, "s", step=1.0, min_v=0.5, max_v=3600.0)
 
     # =========================================================================
     # Event Callbacks & Routing
