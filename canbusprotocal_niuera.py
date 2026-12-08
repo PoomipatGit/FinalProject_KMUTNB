@@ -20,7 +20,7 @@ class CanbusProtocol:
 
             self.bus = can.interface.Bus(
                 interface="virtual",
-                channel="test",
+                channel="test" if channel == "can0" else channel,
                 receive_own_messages=False
             )
 
@@ -35,6 +35,7 @@ class CanbusProtocol:
         else:
             raise ValueError("Unsupported CAN interface")
 
+        self._transaction_lock = threading.Lock()
         self.is_running = False
 
         self.command_database = {}
@@ -314,9 +315,6 @@ class CanbusProtocol:
             print(f"[SENT] ID: {can_id:08X} | "
                 f"Data: {' '.join(f'{b:02X}' for b in payload)}",
                 flush=True)
-            print(f"[SENT] ID: {can_id:08X} | "
-                f"Data: {' '.join(f'{b:02X}' for b in payload)}",
-                flush=True)
             data_hex_str = " ".join(f"{b:02X}" for b in payload)
             print(f"-> Sent Request: ID: {hex(can_id)} Data: {data_hex_str}")
             
@@ -336,18 +334,114 @@ class CanbusProtocol:
                     return res_id_hex, res_data_hex, decoded_data
 
                 return res_id_hex, res_data_hex
-                decoded_data = self.decoder_response(
-                    response_message.data
-                )
-
-                if return_decoded:
-                    return res_id_hex, res_data_hex, decoded_data
-
-                return res_id_hex, res_data_hex
             else: print("<- Timeout: No response")
         except can.CanError as e:
             print(f"Failed to send: {e}")      
                 
+    @staticmethod
+    def create_command_result(command=None, success=False, rx_id=None,
+                              rx_data=None, decoded=None, error=None):
+        return {"success": success, "command": command, "rx_id": rx_id,
+                "rx_data": rx_data, "decoded": decoded or {}, "error": error}
+
+    def execute_command(self, name, value=None, timeout=1.0):
+        """Strict CSV mode. Phase 2 value is an already encoded integer."""
+        try:
+            tx, rx = self.get_command_pair(name)
+            payload = tx["CAN Data"]
+            if value is not None:
+                if tx["Action"] != "SET" or "xx" not in payload.lower():
+                    raise ValueError("Command does not accept a variable value")
+                if not isinstance(value, int) or isinstance(value, bool):
+                    raise ValueError("Phase 2 requires an encoded integer value")
+                payload = self.build_data_fromvalue_fromgui(payload.upper().replace("XX", "xx"), value)
+            return self.execute_raw_command(tx["Identifier"], payload,
+                timeout=timeout, command=name, rx_identifier=rx["Identifier"],
+                expected_data=rx["CAN Data"])
+        except (ValueError, KeyError, TypeError, OverflowError) as exc:
+            return self.create_command_result(name, error=str(exc))
+
+    def execute_raw_command(self, can_id, payload, timeout=1.0, *,
+                            command=None, rx_identifier=None, expected_data=None):
+        """Validated NIUERA transaction; raw mode needs no CSV database.
+        Call from the single CAN-owning worker, not concurrent legacy readers.
+        """
+        rx_id = rx_data = None
+        try:
+            if not np.isfinite(timeout) or timeout <= 0:
+                raise ValueError("Timeout must be finite and positive")
+            if len(bytes.fromhex(can_id)) != 4:
+                raise ValueError("TX identifier must contain 4 bytes")
+            identifier, data = self.conv_hextodec(can_id, payload)
+            if not 0 <= identifier <= 0x1FFFFFFF or len(data) != 8:
+                raise ValueError("Invalid CAN identifier or payload length")
+            data = bytes(data)
+            if data[0] not in (0x03, 0x10) or data[1] != 0:
+                raise ValueError("Unsupported NIUERA request format")
+            # Validate the CSV template before sending anything.
+            if expected_data is not None:
+                self.match_response(bytes(8), expected_data)
+            with self._transaction_lock:
+                deadline = time.monotonic() + timeout
+                expected_id = (self.set_filter_from_csv(rx_identifier)
+                               if rx_identifier is not None else self.set_filter(identifier))
+                while self.bus.recv(timeout=0) is not None:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("CAN receive queue did not drain")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("CAN request deadline expired")
+                self.bus.send(can.Message(arbitration_id=identifier, data=data,
+                                          is_extended_id=True), timeout=remaining)
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("CAN response timeout")
+                    msg = self.bus.recv(timeout=remaining)
+                    if msg is None:
+                        raise TimeoutError("CAN response timeout")
+                    if (not msg.is_extended_id or msg.arbitration_id != expected_id
+                            or msg.is_error_frame or msg.is_remote_frame):
+                        continue
+                    response = bytes(msg.data)
+                    rx_id = f"0x{msg.arbitration_id:08X}"
+                    rx_data = response.hex(" ").upper()
+                    if len(response) != 8:
+                        raise ValueError("Invalid response length")
+                    if response[2:4] != data[2:4]:
+                        continue
+                    if response[:2] != b"\x42\xF0":
+                        raise ValueError("Invalid response function or module status")
+                    if data[0] == 0x03 and response[4:] != data[4:]:
+                        raise ValueError("SET acknowledgment value mismatch")
+                    if expected_data is not None and not self.match_response(response, expected_data):
+                        raise ValueError("CSV response template mismatch")
+                    decoded = self.decoder_response(response)
+                    return self.create_command_result(command, True, rx_id, rx_data, decoded)
+        except (can.CanError, TimeoutError, ValueError, TypeError, OverflowError) as exc:
+            return self.create_command_result(command, rx_id=rx_id, rx_data=rx_data, error=str(exc))
+    def validate_raw_command(self, can_id, payload):
+        """Validate a NIUERA CAN request without transmitting it."""
+
+        try:
+            identifier = int(str(can_id).replace(" ", ""), 16)
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"Invalid CAN identifier: {can_id}") from exc
+
+        if not 0 <= identifier <= 0x1FFFFFFF:
+            raise ValueError(f"CAN identifier out of range: {can_id}")
+
+        try:
+            data = bytes.fromhex(payload)
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"Invalid CAN payload: {payload}") from exc
+
+        if len(data) != 8:
+            raise ValueError(
+                f"Expected 8 data bytes, received {len(data)}"
+            )
+
+        return identifier, data
     def decoder_response(self, response_data):
         hex_list = [f"{b:02X}" for b in response_data]
         print(f"{hex_list}")
@@ -427,20 +521,8 @@ class CanbusProtocol:
                 dc_current = val_data_low_s * 0.01
                 dc_power = dc_voltage * dc_current
 
-                dc_voltage = val_data_high * 0.1
-                dc_current = val_data_low_s * 0.01
-                dc_power = dc_voltage * dc_current
 
                 print("Register Address: 0x000F - Read DC side, voltage and current")
-                print(f"DC Side Voltage: {dc_voltage:.1f} V")
-                print(f"DC Side Current: {dc_current:.2f} A")
-                print(f"DC Side Power: {dc_power:.2f} W")
-
-                return {
-                    "dc_voltage": round(dc_voltage, 2),
-                    "dc_current": round(dc_current, 2),
-                    "dc_power": round(dc_power, 2)
-                }
                 print(f"DC Side Voltage: {dc_voltage:.1f} V")
                 print(f"DC Side Current: {dc_current:.2f} A")
                 print(f"DC Side Power: {dc_power:.2f} W")
@@ -604,7 +686,6 @@ class CanbusProtocol:
             case _:
                 print(f"Unknown Register Address: 0x{register_number:04X}")
         return{}
-        return{}
 
     def build_set_command(self, reg_address, decimal_value, sub_mode=0): #แปลงเลขฐาน 10 เป็นชุดคำสั่งเลขฐาน 16 #ใส่ reg adds
         #sub mode เป็นค่า 0 หรือ 1 สำหรับบาง register ที่ต้องการกำหนดค่า high/low
@@ -663,21 +744,27 @@ class CanbusProtocol:
                 print("\nBuilding Set Command: 0x002F - Set module working mode")
                 # decimal_value: 0 = Grid-connected, 1 = Off-grid, 2 = Rectification
                 modes = {0: 0x00000000, 1: 0x00010000, 2: 0x00020000}
-                target_val = modes.get(decimal_value, 0x00000000)
+                if decimal_value not in modes:
+                    raise ValueError("Invalid working mode")
+                target_val = modes[decimal_value]
                 can_data.extend(list(target_val.to_bytes(4, byteorder='big')))
 
             case 0x0030:
                 print("\nBuilding Set Command: 0x0030 - Set power on or off")
                 # decimal_value: 0 = Startup, 1 = Shutdown
                 states = {0: 0x00000000, 1: 0x00010000}
-                target_val = states.get(decimal_value, 0x00000000)
+                if decimal_value not in states:
+                    raise ValueError("Invalid power state")
+                target_val = states[decimal_value]
                 can_data.extend(list(target_val.to_bytes(4, byteorder='big')))
 
             case 0x0083:
                 print("\nBuilding Set Command: 0x0083 - Set reactive power type on AC side")
                 # decimal_value: 0 = Do not set, 1 = Use PF, 2 = Use Reactive power
                 types_map = {0: 0x00A00000, 1: 0x00A10000, 2: 0x00A20000}
-                target_val = types_map.get(decimal_value, 0x00A00000)
+                if decimal_value not in types_map:
+                    raise ValueError("Invalid reactive power type")
+                target_val = types_map[decimal_value]
                 can_data.extend(list(target_val.to_bytes(4, byteorder='big')))
 
             # -------------------------------------------------------------------------------------------------
@@ -689,9 +776,7 @@ class CanbusProtocol:
                 can_data.extend([0x00, 0x00, 0x00, group_val])
 
             case _:
-                print(f"Warning: Unknown Register Address 0x{reg_address:04X}, defaulting to 32-bit integer.")
-                val_bytes = int(decimal_value).to_bytes(4, byteorder='big', signed=True)
-                can_data.extend(list(val_bytes))
+                raise ValueError(f"Unsupported SET register: 0x{reg_address:04X}")
             
         # แปลงผลลัพธ์เป็น Hex string สำหรับตรวจสอบหรือส่งต่อ
         hex_list = [f"{b:02X}" for b in can_data]
@@ -713,6 +798,216 @@ class CanbusProtocol:
     def shutdown(self):
         self.close()
 
+    def encode_voltage_to_can_bytes(self, value):
+        value_mv = round(float(value) * 1000)
+
+        return value_mv.to_bytes(
+            4,
+            byteorder="big",
+            signed=False
+        ).hex(" ").upper()
+    def encode_current_to_can_bytes(self, value):
+        value_ma = round(float(value) * 1000)
+
+        return value_ma.to_bytes(
+            4,
+            byteorder="big",
+            signed=True
+        ).hex(" ").upper()
+    def encode_parameter(self, value_type, value):
+
+        encoders = {
+            "DCV": self.encode_voltage_to_can_bytes,
+            "DCA": self.encode_current_to_can_bytes,
+            "DCA_lim": self.encode_current_to_can_bytes
+        }
+
+        if value_type not in encoders:
+            raise ValueError(
+                f"Unsupported parameter type: {value_type}"
+            )
+
+        return encoders[value_type](value)
+    def fill_command_payload(self, can_data, value_type, value):
+        hex_data = self.encode_parameter(value_type, value)
+
+        tokens = can_data.split()
+        hex_bytes = hex_data.split()
+
+        positions = [
+            index
+            for index, token in enumerate(tokens)
+            if token.lower() == "xx"
+        ]
+
+        if len(positions) != len(hex_bytes):
+            raise ValueError(
+                f"Expected {len(hex_bytes)} placeholders, "
+                f"found {len(positions)}"
+            )
+
+        for position, byte in zip(positions, hex_bytes):
+            tokens[position] = byte.upper()
+
+        payload = " ".join(tokens)
+
+        if len(bytes.fromhex(payload)) != 8:
+            raise ValueError("Invalid CAN payload length")
+
+        return payload
+    def validate_live_update(self, can_id, payload, value_type):
+
+        identifier, data = self.validate_raw_command(
+            can_id, payload
+        )
+
+        # NIUERA registers permitted for live updates
+        allowed_registers = {
+            "DCV": 0x0077,
+            "DCA": 0x0079,
+            "DCA_lim": 0x0079,
+        }
+
+        if value_type not in allowed_registers:
+            raise ValueError(
+                f"Unsupported live-update parameter: {value_type}"
+            )
+
+        # Must be a SET command
+        if data[0] != 0x03 or data[1] != 0x00:
+            raise ValueError(
+                "Live update requires a valid SET command"
+            )
+
+        register = int.from_bytes(
+            data[2:4], byteorder="big"
+        )
+
+        expected_register = allowed_registers[value_type]
+
+        if register != expected_register:
+            raise ValueError(
+                f"Invalid live-update register for {value_type}: "
+                f"0x{register:04X}"
+            )
+
+        return True
+    def validate_read_command(self, can_id, payload):
+
+        identifier, data = self.validate_raw_command(
+            can_id=can_id,
+            payload=payload
+        )
+
+        if data[0] != 0x10 or data[1] != 0x00:
+            raise ValueError("Invalid READ command")
+
+        return True
+
+    def apply_protection_settings(self, cfg: dict, timeout=0.2):
+
+        if not cfg:
+            raise ValueError("Missing protection configuration")
+
+        # NIUERA-specific protection encoding
+        island_val = 0 if cfg.get("anti_islanding", True) else 1
+
+        commands = [
+            (0x0086, island_val, 0),
+
+            (0x0087,
+            round(float(cfg.get("dc_uvp_v", 145.0)) * 10),
+            0),
+
+            (0x0088,
+            round(float(cfg.get("dc_ovp_v", 1030.0)) * 10),
+            0),
+
+            (0x0089,
+            round(float(cfg.get("ac_uvp_t", 1.00)) * 100),
+            round(float(cfg.get("ac_uvp_v", 260.0)) * 10)),
+
+            (0x008A,
+            round(float(cfg.get("ac_ovp_t", 1.00)) * 100),
+            round(float(cfg.get("ac_ovp_v", 530.0)) * 10)),
+
+            (0x008B,
+            round(float(cfg.get("ac_uf1_t", 1.00)) * 100),
+            round(float(cfg.get("ac_uf1_hz", 45.00)) * 100)),
+
+            (0x008C,
+            round(float(cfg.get("ac_of1_t", 1.00)) * 100),
+            round(float(cfg.get("ac_of1_hz", 65.00)) * 100)),
+
+            (0x008D,
+            round(float(cfg.get("ac_uf2_t", 0.20)) * 100),
+            round(float(cfg.get("ac_uf2_hz", 45.00)) * 100)),
+
+            (0x008E,
+            round(float(cfg.get("ac_of2_t", 0.20)) * 100),
+            round(float(cfg.get("ac_of2_hz", 65.00)) * 100)),
+        ]
+
+        prepared_commands = []
+        results = []
+
+        # Prepare and validate ALL commands before sending
+        for reg_addr, dec_val, sub_mode in commands:
+
+            data = self.build_set_command(
+                reg_addr,
+                dec_val,
+                sub_mode
+            )
+
+            payload = " ".join(f"{b:02X}" for b in data)
+
+            self.validate_raw_command(
+                can_id="06 18 07 80",
+                payload=payload
+            )
+
+            prepared_commands.append((reg_addr, payload))
+
+        # Execute protection commands
+        for reg_addr, payload in prepared_commands:
+
+            result = self.execute_raw_command(
+                can_id="06 18 07 80",
+                payload=payload,
+                timeout=timeout
+            )
+
+            result["register"] = f"0x{reg_addr:04X}"
+            results.append(result)
+
+            if not result["success"]:
+
+                return {
+                    "success": False,
+                    "results": results,
+                    "error": (
+                        f"Protection register 0x{reg_addr:04X}: "
+                        f"{result['error']}"
+                    )
+                }
+
+        return {
+            "success": True,
+            "results": results,
+            "error": None
+        }
+    def power_off(self, timeout=1.0):
+        """
+        Request module shutdown and validate the response.
+
+        Returns the standardized CAN transaction result.
+        """
+        return self.execute_raw_command(
+            "06 18 07 80",
+            "03 00 00 30 00 01 00 00",
+            timeout=timeout
+        )
 if __name__ == "__main__":
 
     protocol = CanbusProtocol(interface="virtual")

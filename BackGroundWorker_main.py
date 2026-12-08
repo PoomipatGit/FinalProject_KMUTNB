@@ -19,7 +19,7 @@ from CAN_environment import CANEnvironment
 # "HARDWARE_SIM" : CAN0 controller <--> CAN1 simulator
 # "REAL"         : CAN0 controller <--> Real NIUERA module
 
-CAN_MODE = "HARDWARE_SIM"
+CAN_MODE = "DEV"
 
 CAN_BITRATE = 125000
 
@@ -29,30 +29,30 @@ CAN_BITRATE = 125000
 
 if CAN_MODE == "DEV":
 
-    CAN_INTERFACE = "virtual"
-    CAN_CHANNEL = "test"
+	CAN_INTERFACE = "virtual"
+	CAN_CHANNEL = "test"
 
-    SIMULATOR_ENABLED = True
-    SIMULATOR_CHANNEL = "test"
+	SIMULATOR_ENABLED = True
+	SIMULATOR_CHANNEL = "test"
 
 elif CAN_MODE == "HARDWARE_SIM":
 
-    CAN_INTERFACE = "socketcan"
-    CAN_CHANNEL = "can0"
+	CAN_INTERFACE = "socketcan"
+	CAN_CHANNEL = "can0"
 
-    SIMULATOR_ENABLED = True
-    SIMULATOR_CHANNEL = "can1"
+	SIMULATOR_ENABLED = True
+	SIMULATOR_CHANNEL = "can1"
 
 elif CAN_MODE == "REAL":
 
-    CAN_INTERFACE = "socketcan"
-    CAN_CHANNEL = "can0"
+	CAN_INTERFACE = "socketcan"
+	CAN_CHANNEL = "can0"
 
-    SIMULATOR_ENABLED = False
-    SIMULATOR_CHANNEL = None
+	SIMULATOR_ENABLED = False
+	SIMULATOR_CHANNEL = None
 
 else:
-    raise ValueError(f"Invalid CAN_MODE: {CAN_MODE}")
+	raise ValueError(f"Invalid CAN_MODE: {CAN_MODE}")
 
 # ------------------------------------------------------------
 # Configuration summary
@@ -67,7 +67,7 @@ print(f"[CAN CONFIG] Simulator : {SIMULATOR_ENABLED}")
 print(f"[CAN CONFIG] Sim CH    : {SIMULATOR_CHANNEL}")
 
 if CAN_MODE == "REAL":
-    print("[WARNING] REAL HARDWARE CONTROL ENABLED")
+	print("[WARNING] REAL HARDWARE CONTROL ENABLED")
 
 print("=" * 50)
 
@@ -82,35 +82,20 @@ def load_driver_class(driver_path: str):
 	spec.loader.exec_module(module)
 	return module.CanbusProtocol
 
-def encode_voltage_to_can_bytes(value):
-	value_mv = round(float(value) * 1000)
-
-	return value_mv.to_bytes(
-		4, byteorder="big", signed=False
-	).hex(" ").upper()
-
-
-def encode_current_to_can_bytes(value):
-	value_ma = round(float(value) * 1000)
-
-	return value_ma.to_bytes(
-		4, byteorder="big", signed=True
-	).hex(" ").upper()
-
 VALUE_CONFIG = {
-	"DCV": {
-		"package_key": "target_voltage",
-		"encoder": encode_voltage_to_can_bytes,
-	},
-	"DCA": {
-		"package_key": "target_current",
-		"encoder": encode_current_to_can_bytes,
-	},
-	"DCA_lim": {
-			"package_key": lambda pkg: pkg["limits"]["pos_current_limit"],
-			"encoder": encode_current_to_can_bytes,
-		},
-	}
+				"DCV": {
+					"package_key": "target_voltage",
+				},
+
+				"DCA": {
+					"package_key": "target_current",
+				},
+
+				"DCA_lim": {
+					"package_key": lambda pkg:
+						pkg["limits"]["pos_current_limit"],
+				},
+			}
 
 class ConstantTelemetryWorker:
 
@@ -318,6 +303,20 @@ class ConstantTelemetryWorker:
 				# Package keys from GUI
 				# 0. Drain any immediate one-off GUI commands (Stop, Restart, Ping, etc.)
 				cmd_q = getattr(self, "command_queue", None)
+				# Temporary Phase 7B test — DEV only
+				if CAN_MODE == "DEV" and cmd_q is not None:
+					if not getattr(self, "_protection_test_done", False):
+
+						if self.shared_data.get("system_stage") == "Standby":
+
+							self._protection_test_done = True
+
+							cmd_q.put({
+								"action": "APPLY_PROTECTION",
+								"config": {
+									"anti_islanding": True
+								}
+							})
 				if cmd_q is not None:
 					while not cmd_q.empty():
 						try:
@@ -614,16 +613,100 @@ class ConstantTelemetryWorker:
 			return
 		print("Starting CAN transmission")
 		# Send CAN commands
-		self._fixed_end_df = df_end.copy()
-		self._fixed_active = True
-		df_response = self.send_fixed_dataframe(df_init)
+		# First startup
+		if not self._fixed_active:
+
+			print("[FIXED CV]: Starting output")
+
+			self._fixed_end_df = df_end.copy()
+
+			try:
+				df_response = self.send_fixed_dataframe(df_init)
+			except Exception:
+				self.shared_data["system_stage"] = "Standby"
+				self.shared_data["is_running"] = False
+				self.safe_power_off()
+				raise
+
+			self._fixed_active = True
+
+		# Update setpoints while running
+		# Update setpoints while running
+		else:
+
+			if self._fixed_signature is None:
+				raise RuntimeError("Missing active signature")
+
+			old_path, old_voltage, old_current, _ = (
+				self._fixed_signature
+			)
+
+			if old_path != seq_path:
+				raise RuntimeError(
+					"Stop output before changing sequence"
+				)
+
+			changed_values = []
+
+			if pkg.get("target_voltage") != old_voltage:
+				changed_values.append("DCV")
+
+			if (
+				pkg.get("limits", {}).get("pos_current_limit")
+				!= old_current
+			):
+				changed_values.append("DCA_lim")
+
+			if not changed_values:
+				self.fixed_continuous_reader()
+				return
+
+			df_update = df_init[
+				df_init["Value"].astype(str).str.strip()
+				.isin(changed_values)
+			].copy()
+
+			# Verify command completeness
+			update_values = (
+				df_update["Value"].astype(str).str.strip()
+			)
+
+			if (
+				set(update_values) != set(changed_values)
+				or len(update_values) != len(changed_values)
+			):
+				raise ValueError(
+					"Missing or duplicate live update command"
+				)
+
+			# Validate ALL commands before transmission
+			for index, row in df_update.iterrows():
+
+				if str(row["TxRx"]).strip().upper() != "TX":
+					raise ValueError(
+						f"Invalid live update direction at row {index}"
+					)
+
+				self.can_driver.validate_live_update(
+					can_id=row["Identifier"],
+					payload=row["CAN Data"],
+					value_type=str(row["Value"]).strip()
+				)
+
+			# Send only AFTER all commands are validated
+			print(f"[FIXED CV]: Updating {changed_values}")
+
+			df_response = self.send_fixed_dataframe(df_update)
+
+		# Update state after successful transmission
 		self._fixed_cont_df = df_cont.copy()
 		self._last_fixed_read = 0.0
-		self._fixed_signature = signature  # Missing line
+		self._fixed_signature = signature
+
 		print("Transmission completed")
 		print("\n========== RESPONSE DATAFRAME ==========")
 		print(df_response.to_string(index=False))
-	
+			
 	def detect_fixed_cv_regulation(self):
 
 		if self.shared_data.get("system_stage") != "Run":
@@ -698,16 +781,15 @@ class ConstantTelemetryWorker:
 
 		# Validate all commands before transmission
 		for index, row in tx_df.iterrows():
-
-			identifier = int(
-				str(row["Identifier"]).replace(" ", ""), 16
-			)
-
-			if not 0 <= identifier <= 0x1FFFFFFF:
-				raise ValueError(f"Invalid identifier at row {index}")
-
-			if len(bytes.fromhex(row["CAN Data"])) != 8:
-				raise ValueError(f"Invalid payload at row {index}")
+			try:
+				self.can_driver.validate_raw_command(
+					can_id=row["Identifier"],
+					payload=row["CAN Data"]
+				)
+			except ValueError as exc:
+				raise ValueError(
+					f"Invalid command at row {index}: {exc}"
+				) from exc
 
 		# Send commands
 		for index, row in tx_df.iterrows():
@@ -720,28 +802,20 @@ class ConstantTelemetryWorker:
 			can_data = row["CAN Data"]
 
 			# Call function from canbusprotocal_niuera.py
-			response = self.can_driver.read_once_fromgui(
+			result = self.can_driver.execute_raw_command(
 				can_id=identifier,
 				payload=can_data,
-				timeout=timeout,
-				return_decoded=True
+				timeout=timeout
 			)
 
-			if response is None:
-				raise TimeoutError(f"{name}: No response")
+			if not result["success"]:
+				raise RuntimeError(
+					f"{name}: {result['error']}"
+				)
 
-			res_id_hex, res_data_hex, decoded_data = response
-
-			tx = bytes.fromhex(can_data)
-			rx = bytes.fromhex(res_data_hex)
-
-			if (
-				len(rx) != 8
-				or rx[0] != 0x42
-				or rx[1] != 0xF0
-				or rx[2:4] != tx[2:4]
-			):
-				raise RuntimeError(f"{name}: Invalid response")
+			res_id_hex = result["rx_id"]
+			res_data_hex = result["rx_data"]
+			decoded_data = result["decoded"]
 			if decoded_data:
 				self.shared_data.update(decoded_data)
 
@@ -753,7 +827,7 @@ class ConstantTelemetryWorker:
 				"Response Data": res_data_hex,
 				"Status": "SUCCESS"
 			})
-			time.sleep(1)
+		
 			
 
 		return pd.DataFrame(result_log)
@@ -762,12 +836,21 @@ class ConstantTelemetryWorker:
 		# Implement logic for Fixed CP Source
 		pass
 
-	def df_filler_fixed(self, df: pd.DataFrame,pkg: dict) -> pd.DataFrame:
-		"""Fills missing columns in the DataFrame with default values."""
+	def df_filler_fixed(
+		self,
+		df: pd.DataFrame,
+		pkg: dict
+	) -> pd.DataFrame:
+
+		if self.can_driver is None:
+			raise RuntimeError("CAN driver not initialized")
+
 		df = df.copy()
+
 		for index, row in df.iterrows():
 
 			value_type = str(row["Value"]).strip()
+
 			if value_type == "-":
 				continue
 
@@ -777,66 +860,30 @@ class ConstantTelemetryWorker:
 				)
 
 			config = VALUE_CONFIG[value_type]
-
 			package_key = config["package_key"]
 
+			# Retrieve engineering value
 			if callable(package_key):
 				value = package_key(pkg)
 			else:
 				value = pkg[package_key]
 
 			if value is None:
-				raise ValueError(f"Missing package value: {value_type}")
+				raise ValueError(
+					f"Missing package value: {value_type}"
+				)
 
-			if callable(package_key):
-				value = package_key(pkg)
-			else:
-				value = pkg[package_key]
-
-			if value is None:
-				raise ValueError(f"Missing package value: {value_type}")
-
-
-			# Convert value to HEX using assigned encoder
-			encoder = config["encoder"]
-			hex_data = encoder(value)
-
-			# Replace xx placeholders
-			updated_can_data = self.fill_xx_placeholders(
-				row["CAN Data"], hex_data
+			# Delegate CAN payload construction to driver
+			updated_can_data = self.can_driver.fill_command_payload(
+				can_data=row["CAN Data"],
+				value_type=value_type,
+				value=value
 			)
 
-			# Update DataFrame
 			df.at[index, "CAN Data"] = updated_can_data
 
 		return df
 	
-
-	def fill_xx_placeholders(self,can_data: str, hex_data: str) -> str:
-		tokens = can_data.split()
-		hex_bytes = hex_data.split()
-
-		# Validate that each supplied item is one byte of hexadecimal data.
-		if any(not re.fullmatch(r"[0-9A-Fa-f]{2}", byte) for byte in hex_bytes):
-			raise ValueError("hex_data must contain space-separated 2-digit hex bytes")
-
-		placeholder_positions = [
-			index for index, token in enumerate(tokens)
-			if token.lower() == "xx"
-		]
-
-		if not placeholder_positions:
-			raise ValueError("No xx placeholders found in CAN Data")
-		if len(hex_bytes) > len(placeholder_positions):
-			raise ValueError(
-				f"{len(hex_bytes)} bytes do not fit in "
-				f"{len(placeholder_positions)} xx placeholders"
-			)
-
-		for position, byte in zip(placeholder_positions, hex_bytes):
-			tokens[position] = byte.upper()
-
-		return " ".join(tokens)
 	
 	def read_readcommand_file(self, file_path: str) -> pd.DataFrame:
 		"""Reads a CSV command file and returns a read command DataFrame."""
@@ -871,12 +918,13 @@ class ConstantTelemetryWorker:
 		if df_read.empty:
 			return
 
-		# Validate that every payload is a NIUERA READ command
-		for payload in df_read["CAN Data"]:
-			data = bytes.fromhex(payload)
+		# Validate monitoring commands through driver
+		for _, row in df_read.iterrows():
 
-			if len(data) != 8 or data[0] != 0x10:
-				raise ValueError("Invalid monitoring command")
+			self.can_driver.validate_read_command(
+				can_id=row["Identifier"],
+				payload=row["CAN Data"]
+			)
 
 		now = time.monotonic()
 
@@ -931,28 +979,12 @@ class ConstantTelemetryWorker:
 
 		print("[SAFETY]: Sending Power OFF")
 
-		response = self.can_driver.read_once_fromgui(
-			can_id="06 18 07 80",
-			payload="03 00 00 30 00 01 00 00",
-			timeout=0.5
-		)
+		result = self.can_driver.power_off(timeout=0.5)
 
-		if response is None:
-			raise TimeoutError("Power OFF: No response")
-
-		res_id_hex, res_data_hex = response
-
-		# Validate exact response identifier
-		if int(res_id_hex, 16) != 0x061F8000:
-			raise RuntimeError("Invalid shutdown response ID")
-
-		# Validate exact response payload
-		expected = bytes.fromhex(
-			"42 F0 00 30 00 01 00 00"
-		)
-
-		if bytes.fromhex(res_data_hex) != expected:
-			raise RuntimeError("Invalid shutdown acknowledgement")
+		if not result["success"]:
+			raise RuntimeError(
+				f"Power OFF failed: {result['error']}"
+			)
 
 		self._fixed_active = False
 		self._fixed_signature = None
@@ -1010,38 +1042,46 @@ class ConstantTelemetryWorker:
 
 	
 	def apply_protection_settings(self, cfg: dict):
-		"""ส่งคำสั่งตั้งค่า Protection (0x0086 - 0x008E) ผ่าน CanbusProtocol"""
+
 		if not cfg:
 			return
+
 		if self.can_driver is None:
 			print("[PROTECTION ERROR]: CAN driver not initialized")
 			return
-		if self.shared_data.get("system_stage") == "Run":
-			print("[PROTECTION SKIPPED]: Cannot set protection while system_stage == Run")
+
+		if (
+			self.shared_data.get("system_stage") != "Standby"
+			or self._fixed_active
+			or self.shared_data.get("is_running")
+		):
+			print("[PROTECTION SKIPPED]: Output must be stopped")
 			return
 
-		# แปลงค่าจาก UI เป็น (reg_address, decimal_value, sub_mode) ตามสเกลของ CanbusProtocol
-		island_val = 0 if cfg.get("anti_islanding", True) else 1  # 0=Enable, 1=Disable
-		commands = [
-		(0x0086, island_val, 0),
-		(0x0087, round(float(cfg.get("dc_uvp_v", 145.0)) * 10), 0),
-		(0x0088, round(float(cfg.get("dc_ovp_v", 1030.0)) * 10), 0),
-		(0x0089, round(float(cfg.get("ac_uvp_t", 1.00)) * 100), round(float(cfg.get("ac_uvp_v", 260.0)) * 10)),
-		(0x008A, round(float(cfg.get("ac_ovp_t", 1.00)) * 100), round(float(cfg.get("ac_ovp_v", 530.0)) * 10)),
-		(0x008B, round(float(cfg.get("ac_uf1_t", 1.00)) * 100), round(float(cfg.get("ac_uf1_hz", 45.00)) * 100)),
-		(0x008C, round(float(cfg.get("ac_of1_t", 1.00)) * 100), round(float(cfg.get("ac_of1_hz", 65.00)) * 100)),
-		(0x008D, round(float(cfg.get("ac_uf2_t", 0.20)) * 100), round(float(cfg.get("ac_uf2_hz", 45.00)) * 100)),
-		(0x008E, round(float(cfg.get("ac_of2_t", 0.20)) * 100), round(float(cfg.get("ac_of2_hz", 65.00)) * 100)),
-		]
+		print("\n===== APPLYING PROTECTION SETTINGS =====")
 
-		print("\n===== APPLYING PROTECTION SETTINGS (0x0086 - 0x008E) =====")
-		for reg_addr, dec_val, sub_mode in commands:
-			can_data_bytes = self.can_driver.build_set_command(reg_addr, dec_val, sub_mode)
-			payload_hex = " ".join(f"{b:02X}" for b in can_data_bytes)
-			res = self.can_driver.read_once_fromgui(
-				can_id="06 18 07 80",
-				payload=payload_hex,
-				timeout=0.2,
+		self.shared_data["protection_apply_status"] = "In Progress"
+
+		try:
+
+			result = self.can_driver.apply_protection_settings(cfg)
+
+			if not result["success"]:
+				raise RuntimeError(result["error"])
+
+			self.shared_data["protection_apply_status"] = "Success"
+			self.shared_data["protection_apply_error"] = ""
+
+			print("[PROTECTION]: All settings acknowledged")
+
+		except Exception as e:
+
+			self.shared_data["protection_apply_status"] = "Failed"
+			self.shared_data["protection_apply_error"] = str(e)
+
+			self.shared_data["fault_latched"] = True
+			self.shared_data["fault_reason"] = (
+				f"Protection configuration failed: {e}"
 			)
-			if res is None:
-				print(f"[PROTECTION WARN]: No response for register 0x{reg_addr:04X}")
+
+			print(f"[PROTECTION ERROR]: {e}")
