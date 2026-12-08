@@ -6,7 +6,16 @@ from basePage import BasePage
 import Filemanager
 
 
+import Filemanager
+
+
 class Canconfigpage(BasePage):
+    # Matches your purple theme while using OperationPage's responsive grid architecture
+    panel_color = "#8056a5"      # Primary card background
+    button_color = "#573172"     # Dark purple action buttons
+    accent_color = "#a67dc9"     # Lighter purple highlights
+
+    def __init__(self, parent, controller=None):
     # Matches your purple theme while using OperationPage's responsive grid architecture
     panel_color = "#8056a5"      # Primary card background
     button_color = "#573172"     # Dark purple action buttons
@@ -21,6 +30,7 @@ class Canconfigpage(BasePage):
         self.driver_file_var = tk.StringVar(value="canbusprotocal_niuera.py")
         self.interface_var = tk.StringVar(value="can0")
         self.protocol_var = tk.StringVar(value="CANopen")
+        self.baudrate_var = tk.StringVar(value="250")
         self.baudrate_var = tk.StringVar(value="250")
         self.canmsgtype_var = tk.StringVar(value="29-Bit")
 

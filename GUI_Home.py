@@ -142,6 +142,15 @@ class bidirectional_DC_supply_app(tk.Tk):
 		if cont in op_page_map:
 			self.shared_data["Operation_page"] = op_page_map[cont]
 
+		# Track which operational page is currently active
+		op_page_map = {
+			OperationPage: "OperationPage",
+			BatteryTestpage: "BatteryTestpage",
+			Batterysimulationpage: "Batterysimulationpage",
+		}
+		if cont in op_page_map:
+			self.shared_data["Operation_page"] = op_page_map[cont]
+
 	def go_back(self):
 		"""Pops the most recent page from history and raises it."""
 		if self.page_history:

@@ -1,0 +1,12 @@
+{
+    "interface": "can0",
+    "protocol": "CANopen",
+    "baudrate_kbps": 250,
+    "can_msg_type": "29-Bit",
+    "supply_id": "0x10",
+    "command_id": "0x0C200780",
+    "listener_id": "0x0C200781",
+    "timeout_ms": 300,
+    "timeout_action": "off",
+    "reconnect_retries": 3
+}

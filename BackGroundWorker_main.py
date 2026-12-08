@@ -216,6 +216,7 @@ class ConstantTelemetryWorker:
 					"operation_direction": self.shared_data.get("operation_direction"),
 					"mode": self.shared_data.get("mode"),
 					"Operation_page": self.shared_data.get("Operation_page"),
+					"Operation_page": self.shared_data.get("Operation_page"),
 					"control_sub_mode": self.shared_data.get("control_sub_mode"),
 					"system_stage": self.shared_data.get("system_stage"),
 					"is_running": self.shared_data.get("is_running"),
@@ -240,6 +241,11 @@ class ConstantTelemetryWorker:
 					"ac_target_frequency": self.shared_data.get("ac_target_frequency"),
 					"step_total_time_sec": self.shared_data.get("step_total_time_sec"),
 					"step_v_cap": self.shared_data.get("step_v_cap"),
+					"target_reactive_power": self.shared_data.get("target_reactive_power"),
+					"ac_target_voltage": self.shared_data.get("ac_target_voltage"),
+					"ac_target_frequency": self.shared_data.get("ac_target_frequency"),
+					"step_total_time_sec": self.shared_data.get("step_total_time_sec"),
+					"step_v_cap": self.shared_data.get("step_v_cap"),
 				}
 				# Only keep values that are present (not None)
 				filtered_package = {
@@ -259,6 +265,7 @@ class ConstantTelemetryWorker:
 					self._last_printed_signature = current_signature
 
 				# Fast loop telemetry updates
+				"""
 				"""
 				self.shared_data["dc_voltage"] = 48.05
 				self.shared_data["dc_current"] = 5.21
