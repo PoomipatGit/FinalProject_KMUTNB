@@ -1,6 +1,8 @@
 
 import can
+import math
 import threading
+import time
 
 
 class CANSimulator:
@@ -23,8 +25,13 @@ class CANSimulator:
         self.working_mode = 0
         self.alarm_status = 0
 
-        # Simulated resistive load
+        # Simulated resistive load & dynamic waveform parameters
         self.load_resistance = 100.0
+        self.actual_voltage = 0.0
+        self.ramp_rate_v_per_s = 25.0   # อัตราการไต่ระดับแรงดัน (V/วินาที)
+        self.sine_freq_hz = 0.5         # ความถี่คลื่น sine ของกระแส (Hz)
+        self._sim_start_time = time.monotonic()
+        self._last_sim_time = self._sim_start_time
 
     def start(self):
 
@@ -175,19 +182,32 @@ class CANSimulator:
         self.send_response(register, response_data)
 
     def get_dc_output(self):
+        now = time.monotonic()
+        dt = min(0.5, max(0.0, now - self._last_sim_time))
+        self._last_sim_time = now
 
         if not self.output_enabled:
+            self.actual_voltage = 0.0
             return 0.0, 0.0
 
-        # Simplified CV operation with current limiting
-        current = min(
-            self.target_voltage / self.load_resistance,
-            max(0.0, self.current_limit)
-        )
+        # ค่อยๆ ไต่ระดับ actual_voltage เข้าหา target_voltage ตามอัตรา ramp_rate_v_per_s
+        diff = self.target_voltage - self.actual_voltage
+        max_step = self.ramp_rate_v_per_s * dt
+        if abs(diff) <= max_step:
+            self.actual_voltage = self.target_voltage
+        else:
+            self.actual_voltage += max_step if diff > 0 else -max_step
 
-        voltage = current * self.load_resistance
+        # คำนวณกระแสพื้นฐานจากโหลด แล้วบวกคลื่น sine เพื่อจำลองการแกว่งของกระแส
+        i_base = self.actual_voltage / self.load_resistance
+        amp = 0.3 * max(1.0, i_base)
+        t_elapsed = now - self._sim_start_time
+        i_sine = amp * math.sin(2.0 * math.pi * self.sine_freq_hz * t_elapsed)
 
-        return voltage, current
+        # จำกัดกระแสให้อยู่ในช่วง [0, current_limit]
+        current = max(0.0, min(i_base + i_sine, max(0.0, self.current_limit)))
+
+        return self.actual_voltage, current
 
     def send_response(self, register, response_data, status=0xF0):
 

@@ -6,6 +6,7 @@ import os
 import json
 from tkinter import filedialog, messagebox
 import Filemanager  # or file_manager if that is your module name
+from BatteryModel import BatteryModel
 
 class Batterysimulationpage(BasePage):
 	def __init__(self, parent, controller):
@@ -66,7 +67,14 @@ class Batterysimulationpage(BasePage):
 		self.soc_low_val=0
 		self.chrg_amp_max_val = 0.00
 		self.dischrg_amp_max_val = -0.00
-		
+  
+		self.fullchrgvolt_val = 0.0
+		self.fullchrg_dischrg_ah_val = 0.0
+		self.expovolt_val = 0.0
+		self.expo_dischrg_ah_val = 0.0
+		self.nomvolt_val = 0.0
+		self.nom_dischrg_ah_val = 0.0
+  
 		self.soc_now_val = self.init_soc_val
 		self.full_volt_text = tk.StringVar()
 		self.empty_volt_text = tk.StringVar()
@@ -100,13 +108,16 @@ class Batterysimulationpage(BasePage):
 		self.parallel_series()
 		self.soc_now()
 		self.button_run()
-		self.button_save()
+		#self.button_save()
 		self.button_edit()
 		# --- 4. Start Single Unified Loop ---
 		self.update_loop()
 		self.update_battery_level()
 		self.loaded_model_path = ""
 		self.sync_from_shared_data()
+
+		#ประกาศ Battery Model
+		self.battery_model = BatteryModel(self)
 
 		self.lbl_active_model = tk.Label(
 			self,
@@ -862,6 +873,7 @@ class Batterysimulationpage(BasePage):
 
 	def run_stop_setup(self):
 		if self.run_button.cget("text") == "RUN":
+			self.run_battery()
 			self.run_button.config(text="STOP", bg="#FF4D4D", activebackground="#CC0000")
 			self.running_time = True
 			self.sync_to_controller()
@@ -887,7 +899,7 @@ class Batterysimulationpage(BasePage):
 				self.controller.shared_data["system_stage"] = "Standby"
 				self.controller.shared_data["is_running"] = False
 				print("[BATTERY SIM]: Dispatched STOP to worker.")
-
+	"""
 	def button_save(self):
 		self.save_button = tk.Button(
 			self,
@@ -908,28 +920,28 @@ class Batterysimulationpage(BasePage):
 		self.save_button.place(x=865, y=428, anchor="center")
 	
 	def save_setup(self):
-		"""Prompts user for a save path, saves JSON file, and updates controller."""
-		file_path = filedialog.asksaveasfilename(
+		self.file_path = filedialog.asksaveasfilename(
 			parent=self,
 			title="Save Battery Model File",
 			defaultextension=".json",
 			filetypes=[("JSON Files (*.json)", "*.json"), ("All Files (*.*)", "*.*")]
 		)
-		if not file_path:
+		if not self.file_path:
 			return
 
 		model_dict = self.get_config_data()
 		try:
-			with open(file_path, "w", encoding="utf-8") as f:
+			with open(self.file_path, "w", encoding="utf-8") as f:
 				json.dump(model_dict, f, indent=4)
 
 			# Sync path & data to controller so sourcePage and CAN worker know it
-			self.sync_to_controller(model_file_path=file_path)
-			messagebox.showinfo("Success", f"Battery model saved successfully:\n{os.path.basename(file_path)}")
-			print(f"[BATTERY MODEL SAVED]: {file_path}")
+			self.sync_to_controller(model_file_path=self.file_path)
+			messagebox.showinfo("Success", f"Battery model saved successfully:\n{os.path.basename(self.file_path)}")
+			print(f"[BATTERY MODEL SAVED]: {self.file_path}")
 		except Exception as e:
 			messagebox.showerror("Error", f"Failed to save battery model:\n{e}")
 			print(f"[SAVE ERROR]: {e}")
+		"""
 	# -------------------------------------------------------------------------
 		# pop up edit parameter
 	#-------------------------------------------------------------------------
@@ -944,7 +956,7 @@ class Batterysimulationpage(BasePage):
 		popup.wait_visibility()
 		popup.grab_set()
 		# สร้าง Canvas และ Scrollbar (กำหนด scrollregion ลึก 850)
-		canvas = tk.Canvas(popup, bg=self.bgpopup, highlightthickness=0, scrollregion=(0, 0, 800, 850))
+		canvas = tk.Canvas(popup, bg=self.bgpopup, highlightthickness=0, scrollregion=(0, 0, 800, 1100))
 		scrollbar = tk.Scrollbar(popup, orient="vertical", command=canvas.yview)
 		canvas.configure(yscrollcommand=scrollbar.set)
 
@@ -953,7 +965,7 @@ class Batterysimulationpage(BasePage):
 		canvas.pack(side="left", fill="both", expand=True)
 
 		# Frame ด้านในที่มีขนาด กว้าง 870 ยาว 1000
-		content_frame = tk.Frame(canvas, bg=self.bgpopup, width=870, height=1000)
+		content_frame = tk.Frame(canvas, bg=self.bgpopup, width=870, height=1100)
 		canvas.create_window((0, 0), window=content_frame, anchor="nw")
 
 		# ฟังก์ชันรองรับการเลื่อนด้วยลูกกลิ้งเมาส์ (MouseWheel)
@@ -1528,28 +1540,366 @@ class Batterysimulationpage(BasePage):
 			fg="black"           
 		)
 		cap_init_title.place(x=10, y=85,width=140, height=40)
-	
+		#------------------------------------Discharge curve title----------------------------------
+		dischrgcurve_title = tk.Label(
+			content_frame, 
+			text="Discharge Curve Settings",                          
+			font=("Arial", 16), 
+			bg=self.bgpopup,            
+			fg="black"                      
+		)
+		dischrgcurve_title.place(x=110, y=740)
+		dischrgcurve_border_frame = tk.Frame(
+			content_frame,
+			bg=self.bgpopup,
+			highlightthickness=1,
+			highlightbackground="black", # สีกรอบเส้นขอบ
+		)
+		dischrgcurve_border_frame.place(x=80, y=755, width=630, height=215)
+		# สั่งให้กรอบลงไปอยู่ชั้นล่างสุด
+		dischrgcurve_border_frame.lower()
+		#------------------------------Vfull-----------------------------------------
+		def func_edit_Vfull(event=None):
+			raw_data = fullchrgvolt_edit.get()
+			try:
+				target_value = float(raw_data)
+				print(f"Set Vfull: {target_value}")
+			except ValueError:
+				print("ข้อผิดพลาด: กรุณากรอกเฉพาะตัวเลขเท่านั้น!")   
+		fullchrgvolt_edit = tk.Entry(
+			dischrgcurve_border_frame, 
+			font=("Arial", 14),
+			bg="#dce2e8",     
+			fg="black",    
+			insertbackground=self.bgpopup, 
+			relief="flat",
+			justify="center"  
+		)
+		fullchrgvolt_edit.insert(0, str(self.fullchrgvolt_val))
+		fullchrgvolt_edit.bind("<Return>", lambda event: (func_edit_Vfull(), popup.focus_set()))
+		fullchrgvolt_edit.place(x=180, y=25, width=80, height=40)
+		fullchrgvolt_unit = tk.Label(
+			dischrgcurve_border_frame, 
+			text="V",                          
+			font=("Arial", 14), 
+			bg=self.bgpopup,            
+			fg="black"                        
+		)
+		fullchrgvolt_unit.place(x=260, y=25, width=50, height=40)
+		fullchrgvolt_title = tk.Label(
+			dischrgcurve_border_frame,     
+			text="Full Charge V",
+			font=("Arial", 14),    
+			bg=self.bgpopup,
+			highlightthickness=1,          
+			highlightbackground="#ffffff", 
+			fg="black"           
+		)
+		fullchrgvolt_title.place(x=20, y=25,width=140, height=40)
+		#------------------------------Full charge Ah-----------------------------------------
+		def func_edit_Qfull(event=None):
+			raw_data = Qfull_edit.get()
+			try:
+				target_value = float(raw_data)
+				print(f"Set Qfull: {target_value}")
+			except ValueError:
+				print("ข้อผิดพลาด: กรุณากรอกเฉพาะตัวเลขเท่านั้น!")   
+		Qfull_edit = tk.Entry(
+			dischrgcurve_border_frame, 
+			font=("Arial", 14),
+			bg="#dce2e8",     
+			fg="black",    
+			insertbackground=self.bgpopup, 
+			relief="flat",
+			justify="center"  
+		)
+		Qfull_edit.insert(0, str(self.fullchrg_dischrg_ah_val))
+		Qfull_edit.bind("<Return>", lambda event: (func_edit_Qfull(), popup.focus_set()))
+		Qfull_edit.place(x=490, y=25, width=80, height=40)
+		Qfull_unit = tk.Label(
+			dischrgcurve_border_frame, 
+			text="Ah",
+			font=("Arial", 14), 
+			bg=self.bgpopup,            
+			fg="black"                        
+		)
+		Qfull_unit.place(x=570, y=25, width=50, height=40)
+		Qfull_title = tk.Label(
+			dischrgcurve_border_frame,     
+			text="Full Charge Ah",
+			font=("Arial", 14),    
+			bg=self.bgpopup,
+			highlightthickness=1,          
+			highlightbackground="#ffffff", 
+			fg="black"           
+		)
+		Qfull_title.place(x=340, y=25,width=140, height=40)
+		#------------------------------Vexp-----------------------------------------
+		def func_edit_expo_volt(event=None):
+			raw_data = expo_volt_edit.get()
+			try:
+				target_value = float(raw_data)
+				print(f"Set Exponential Zone Voltage: {target_value}")
+			except ValueError:
+				print("ข้อผิดพลาด: กรุณากรอกเฉพาะตัวเลขเท่านั้น!")   
+		expo_volt_edit = tk.Entry(
+			dischrgcurve_border_frame, 
+			font=("Arial", 14),
+			bg="#dce2e8",     
+			fg="black",    
+			insertbackground=self.bgpopup, 
+			relief="flat",
+			justify="center"  
+		)
+		expo_volt_edit.insert(0, str(self.expovolt_val))
+		expo_volt_edit.bind("<Return>", lambda event: (func_edit_expo_volt(), popup.focus_set()))
+		expo_volt_edit.place(x=180, y=85, width=80, height=40)
+		expo_volt_unit = tk.Label(
+			dischrgcurve_border_frame, 
+			text="V",
+			font=("Arial", 14), 
+			bg=self.bgpopup,            
+			fg="black"                        
+		)
+		expo_volt_unit.place(x=260, y=85, width=50, height=40)
+		expo_volt_title = tk.Label(
+			dischrgcurve_border_frame,     
+			text="Expo Zone Volt",
+			font=("Arial", 14),    
+			bg=self.bgpopup,
+			highlightthickness=1,          
+			highlightbackground="#ffffff", 
+			fg="black"           
+		)
+		expo_volt_title.place(x=10, y=85,width=170, height=40)
+		#------------------------------Qexp-----------------------------------------
+		def func_edit_expo_ah(event=None):
+			raw_data = expo_ah_edit.get()
+			try:
+				target_value = float(raw_data)
+				print(f"Set Exponential Zone Capacity: {target_value}")
+			except ValueError:
+				print("ข้อผิดพลาด: กรุณากรอกเฉพาะตัวเลขเท่านั้น!")   
+		expo_ah_edit = tk.Entry(
+			dischrgcurve_border_frame, 
+			font=("Arial", 14),
+			bg="#dce2e8",     
+			fg="black",    
+			insertbackground=self.bgpopup, 
+			relief="flat",
+			justify="center"  
+		)
+		expo_ah_edit.insert(0, str(self.expo_dischrg_ah_val))
+		expo_ah_edit.bind("<Return>", lambda event: (func_edit_expo_ah(), popup.focus_set()))
+		expo_ah_edit.place(x=490, y=85, width=80, height=40)
+		expo_ah_unit = tk.Label(
+			dischrgcurve_border_frame, 
+			text="Ah",
+			font=("Arial", 14), 
+			bg=self.bgpopup,            
+			fg="black"                        
+		)
+		expo_ah_unit.place(x=570, y=85, width=50, height=40)
+		expo_ah_title = tk.Label(
+			dischrgcurve_border_frame,     
+			text="Expo Zone Ah",
+			font=("Arial", 14),    
+			bg=self.bgpopup,
+			highlightthickness=1,          
+			highlightbackground="#ffffff", 
+			fg="black"           
+		)
+		expo_ah_title.place(x=320, y=85,width=170, height=40)
+#------------------------------Vnom-----------------------------------------
+		def func_edit_nom_volt(event=None):
+			raw_data = nom_volt_edit.get()
+			try:
+				target_value = float(raw_data)
+				print(f"Set Nominal Voltage: {target_value}")
+			except ValueError:
+				print("ข้อผิดพลาด: กรุณากรอกเฉพาะตัวเลขเท่านั้น!")   
+		nom_volt_edit = tk.Entry(
+			dischrgcurve_border_frame, 
+			font=("Arial", 14),
+			bg="#dce2e8",     
+			fg="black",    
+			insertbackground=self.bgpopup, 
+			relief="flat",
+			justify="center"  
+		)
+		nom_volt_edit.insert(0, str(self.nomvolt_val))
+		nom_volt_edit.bind("<Return>", lambda event: (func_edit_nom_volt(), popup.focus_set()))
+		nom_volt_edit.place(x=180, y=145, width=80, height=40)
+		nom_volt_unit = tk.Label(
+			dischrgcurve_border_frame, 
+			text="V",
+			font=("Arial", 14), 
+			bg=self.bgpopup,            
+			fg="black"                        
+		)
+		nom_volt_unit.place(x=260, y=145, width=50, height=40)
+		nom_volt_title = tk.Label(
+			dischrgcurve_border_frame,     
+			text="Nominal Voltage",
+			font=("Arial", 14),    
+			bg=self.bgpopup,
+			highlightthickness=1,          
+			highlightbackground="#ffffff", 
+			fg="black"           
+		)
+		nom_volt_title.place(x=10, y=145,width=170, height=40)
+		#------------------------------Qnom-----------------------------------------
+		def func_edit_nom_ah(event=None):
+			raw_data = nom_ah_edit.get()
+			try:
+				target_value = float(raw_data)
+				print(f"Set Nominal Capacity: {target_value}")
+			except ValueError:
+				print("ข้อผิดพลาด: กรุณากรอกเฉพาะตัวเลขเท่านั้น!")   
+		nom_ah_edit = tk.Entry(
+			dischrgcurve_border_frame, 
+			font=("Arial", 14),
+			bg="#dce2e8",     
+			fg="black",    
+			insertbackground=self.bgpopup, 
+			relief="flat",
+			justify="center"  
+		)
+		nom_ah_edit.insert(0, str(self.nom_dischrg_ah_val))
+		nom_ah_edit.bind("<Return>", lambda event: (func_edit_nom_ah(), popup.focus_set()))
+		nom_ah_edit.place(x=490, y=145, width=80, height=40)
+		nom_ah_unit = tk.Label(
+			dischrgcurve_border_frame, 
+			text="Ah",
+			font=("Arial", 14), 
+			bg=self.bgpopup,            
+			fg="black"                        
+		)
+		nom_ah_unit.place(x=570, y=145, width=50, height=40)
+		nom_ah_title = tk.Label(
+			dischrgcurve_border_frame,     
+			text="Nominal Capacity",
+			font=("Arial", 14),    
+			bg=self.bgpopup,
+			highlightthickness=1,          
+			highlightbackground="#ffffff", 
+			fg="black"           
+		)
+		nom_ah_title.place(x=320, y=145,width=170, height=40)
 		#--------------------------------save button----------------------------------------
+
 		def save_edit():
-			try :
+			try:
+				# ==========================================
+				# 1. Get Parameters from GUI
+				# ==========================================
 				self.edit_capacity_val = float(capacity_edit.get())
 				self.full_volt_val = float(fullvolt_edit.get())
 				self.empty_volt_val = float(emptyvolt_edit.get())
+
 				self.parallel = int(parallel_edit.get())
 				self.series = int(series_edit.get())
 				self.inner_resist_val = float(inner_r_edit.get())
+
 				self.soc_high_val = int(soc_high_edit.get())
 				self.soc_low_val = int(soc_low_edit.get())
 				self.chrg_amp_max_val = float(chrg_amp_max_edit.get())
 				self.dischrg_amp_max_val = float(dischrg_amp_max_edit.get())
+
 				self.init_soc_val = int(soc_init_edit.get())
 				self.init_voc_val = float(voc_init_edit.get())
 				self.init_cap_val = float(cap_init_edit.get())
+
+				self.fullchrgvolt_val = float(fullchrgvolt_edit.get())
+				self.fullchrg_dischrg_ah_val = float(Qfull_edit.get())
+				self.expovolt_val = float(expo_volt_edit.get())
+				self.expo_dischrg_ah_val = float(expo_ah_edit.get())
+				self.nomvolt_val = float(nom_volt_edit.get())
+				self.nom_dischrg_ah_val = float(nom_ah_edit.get())
+
+				# ==========================================
+				# 2. Convert Parameters to Dictionary
+				# ==========================================
+				model_dict = self.get_config_data()
+
+				# ==========================================
+				# 3. Set Automatic Save Directory
+				# ==========================================
+				folder_path = os.path.join(
+					os.path.dirname(os.path.abspath(__file__)),
+					"batterysimBG"
+				)
+
+				# Create folder if it does not exist
+				os.makedirs(folder_path, exist_ok=True)
+
+				# Set JSON file name
+				file_path = os.path.join(
+					folder_path,
+					"active_battery.json"
+				)
+
+				# ==========================================
+				# 4. Save Parameters to JSON
+				# ==========================================
+				with open(file_path, "w", encoding="utf-8") as f:
+					json.dump(model_dict, f, indent=4)
+
+				# ==========================================
+				# 5. Read JSON into BatteryModel
+				# ==========================================
+				battery_data = self.battery_model.readnget_battery_prm(
+					file_path
+				)
+
+				if battery_data is None:
+					raise RuntimeError("Cannot load Battery Model")
+
+				# ==========================================
+				# 6. Update File Path and Shared Data
+				# ==========================================
+				self.file_path = file_path
+
+				self.sync_to_controller(
+					model_file_path=self.file_path
+				)
+
+				# ==========================================
+				# 7. Update Active Model Display
+				# ==========================================
+				self.loaded_model_path = self.file_path
+
+				self.active_model_name_var.set(
+					f"Active Model: {os.path.basename(self.file_path)}"
+				)
+
 				if not self.running_time:
-					self.soc_now_val = int(soc_init_edit.get())
-				print("Save!")
-			except ValueError:
-				print("ข้อผิดพลาด: กรุณากรอกเฉพาะตัวเลข!")
+					self.soc_now_val = self.init_soc_val
+
+				# ==========================================
+				# 8. Save Result
+				# ==========================================
+				print("[BATTERY MODEL SAVED]:", self.file_path)
+				print("[BATTERY MODEL DATA]:", battery_data)
+
+				# Close EDIT Popup after successful save
+				on_close()
+
+			except ValueError as e:
+				messagebox.showerror(
+					"Input Error",
+					f"Invalid Battery Parameter: {e}",
+					parent=popup
+				)
+
+			except (OSError, RuntimeError) as e:
+				messagebox.showerror(
+					"Save Error",
+					str(e),
+					parent=popup
+				)
+				print("[SAVE ERROR]:", e)
+
 		save_button = tk.Button(
 			content_frame,
 			command=save_edit,
@@ -1566,7 +1916,7 @@ class Batterysimulationpage(BasePage):
 			relief="flat",             
 			cursor="hand2"             
 		)
-		save_button.place(x=700, y=800, anchor="center")
+		save_button.place(x=700, y=1050, anchor="center")
 		#--------------------------------------------------------------------------
 
 		#-------------------------------------------------------------------------
@@ -1591,7 +1941,13 @@ class Batterysimulationpage(BasePage):
 			"discharge_current_max_a": float(self.dischrg_amp_max_val),
 			"init_soc_pct": int(self.init_soc_val),
 			"init_voc_v": float(self.init_voc_val),
-			"init_cap_ah": float(self.init_cap_val)
+			"init_cap_ah": float(self.init_cap_val),
+			"full_charge_voltage_v": float(self.fullchrgvolt_val),
+			"full_charge_discharge_capacity_ah": float(self.fullchrg_dischrg_ah_val),
+			"exponential_zone_voltage_v": float(self.expovolt_val),
+			"exponential_zone_discharge_capacity_ah": float(self.expo_dischrg_ah_val),
+			"nominal_voltage_v": float(self.nomvolt_val),
+			"nominal_discharge_capacity_ah": float(self.nom_dischrg_ah_val)
 		}
 
 	def load_config_data(self, data: dict):
@@ -1609,7 +1965,12 @@ class Batterysimulationpage(BasePage):
 		self.init_soc_val = data.get("init_soc_pct", self.init_soc_val)
 		self.init_voc_val = data.get("init_voc_v", self.init_voc_val)
 		self.init_cap_val = data.get("init_cap_ah", self.init_cap_val)
-		
+		self.fullchrgvolt_val = data.get("full_charge_voltage_v", self.fullchrgvolt_val)
+		self.fullchrg_dischrg_ah_val = data.get("full_charge_discharge_capacity_ah", self.fullchrg_dischrg_ah_val)
+		self.expovolt_val = data.get("exponential_zone_voltage_v", self.expovolt_val)
+		self.expo_dischrg_ah_val = data.get("exponential_zone_discharge_capacity_ah", self.expo_dischrg_ah_val)
+		self.nomvolt_val = data.get("nominal_voltage_v", self.nomvolt_val)
+		self.nom_dischrg_ah_val = data.get("nominal_discharge_capacity_ah", self.nom_dischrg_ah_val)
 		if not self.running_time:
 			self.soc_now_val = self.init_soc_val
 
@@ -1644,7 +2005,44 @@ class Batterysimulationpage(BasePage):
 			print(f"[BATTERY MODEL LOADED]: {file_path}")
 		except Exception as e:
 			messagebox.showerror("Error", f"Failed to load battery model:\n{e}")
-#if __name__ == "__main__":
+
+	def run_battery(self):
+
+		print("\n========== Battery Model ==========")
+
+		# Battery Parameters
+		print("Capacity:", self.battery_model.capacity_ah)
+		print("Full Voltage:", self.battery_model.full_voltage_v)
+		print("Empty Voltage:", self.battery_model.empty_voltage_v)
+
+		# Battery Pack
+		print("Parallel:", self.battery_model.parallel)
+		print("Series:", self.battery_model.series)
+		print("Inner Resistance:", self.battery_model.inner_resistance_mohm)
+
+		# Protection Parameters
+		print("SOC High:", self.battery_model.soc_high_pct)
+		print("SOC Low:", self.battery_model.soc_low_pct)
+		print("Charge Current Max:", self.battery_model.charge_current_max_a)
+		print("Discharge Current Max:", self.battery_model.discharge_current_max_a)
+
+		# Initial Parameters
+		print("Initial SOC:", self.battery_model.init_soc_pct)
+		print("Initial VOC:", self.battery_model.init_voc_v)
+		print("Initial Capacity:", self.battery_model.init_cap_ah)
+
+		# Discharge Curve Parameters
+		print("Full Charge Voltage:", self.battery_model.fullchrgvolt_val)
+		print("Full Charge Ah:", self.battery_model.fullchrg_ah_val)
+
+		print("Exponential Zone Voltage:", self.battery_model.expovolt_val)
+		print("Exponential Zone Ah:", self.battery_model.expo_ah_val)
+
+		print("Nominal Voltage:", self.battery_model.nomvolt_val)
+		print("Nominal Ah:", self.battery_model.nom_ah_val)
+
+		print("===================================\n")
+	#if __name__ == "__main__":
 	# 1. สร้าง Root Window ขึ้นมาเป็น Parent ชั่วคราว
 	#root = tk.Tk()
 	#root.title("Test: Batterysimulationpage")

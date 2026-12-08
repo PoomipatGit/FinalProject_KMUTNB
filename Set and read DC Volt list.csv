@@ -1,0 +1,9 @@
+name,txrx,identifier,can_data,value,comment,action,result
+POWER OFF,Tx,06 18 07 80,03 00 00 30 xx xx xx xx,1,Power off module (1),SEND,--
+Work_Mode_Select,Tx,06 18 07 80,03 00 00 2F xx xx xx xx,2,Select Rectifier mode (2),SEND,--
+Dc_under_Volt,Tx,06 18 07 80,03 00 00 87 xx xx xx xx,200,Set DC Under Volt 200 V,SEND,--
+Dc_over_Volt,Tx,06 18 07 80,03 00 00 88 xx xx xx xx,750,Set DC Over Volt 750 V,SEND,--
+Dc_current_limit,Tx,06 18 07 80,03 00 00 79 xx xx xx xx,10,Set limit Dc current 10 A,SEND,--
+Set_DC_Volt,Tx,06 18 07 80,03 00 00 77 xx xx xx xx,500,Set DC link Volt 500 V,SEND,--
+POWER ON,Tx,06 18 07 80,03 00 00 30 xx xx xx xx,0,Power On module (0),SEND,--
+Read_DC_Volt_Current,Tx,06 18 07 80,10 00 00 0F xx xx xx xx,5s,Read DC Voltage & Current,READ,--

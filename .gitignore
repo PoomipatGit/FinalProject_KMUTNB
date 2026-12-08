@@ -1,0 +1,12 @@
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Code Runner temporary files
+tempCodeRunnerFile.py
+
+# Virtual environments
+.venv/
+venv/

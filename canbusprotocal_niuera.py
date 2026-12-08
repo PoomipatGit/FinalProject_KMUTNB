@@ -33,6 +33,32 @@ class CanbusProtocol:
         else:
             raise ValueError("Unsupported CAN interface")
 
+    def __init__(self, channel="can0", bitrate=125000,interface="virtual"):
+
+        print("Setting up CAN bus...")
+
+        self.interface = interface
+        self.channel = channel
+        self.bitrate = bitrate
+
+        if interface == "virtual":
+
+            self.bus = can.interface.Bus(
+                interface="virtual",
+                channel="test",
+                receive_own_messages=True
+            )
+
+        elif interface == "socketcan":
+
+            self.bus = can.interface.Bus(
+                interface="socketcan",
+                channel=channel
+            )
+
+        else:
+            raise ValueError("Unsupported CAN interface")
+
         self.is_running = False
         self.command_database = {}
         self.command_database_path = None
@@ -313,12 +339,16 @@ class CanbusProtocol:
             print("System closed successfully")
             
     def read_once_fromgui(self,can_id,payload,timeout=1.0,return_decoded=False): #0C 20 07 80 , 03 00 00 77 00 00 00 00
+    def read_once_fromgui(self,can_id,payload,timeout=1.0,return_decoded=False): #0C 20 07 80 , 03 00 00 77 00 00 00 00
         can_id, payload = self.conv_hextodec(can_id,payload)
         self.set_filter(can_id)
         try: 
             while self.bus.recv(timeout=0) is not None:
                 pass
             self.send_raw_frame(can_id, payload)
+            print(f"[SENT] ID: {can_id:08X} | "
+                f"Data: {' '.join(f'{b:02X}' for b in payload)}",
+                flush=True)
             print(f"[SENT] ID: {can_id:08X} | "
                 f"Data: {' '.join(f'{b:02X}' for b in payload)}",
                 flush=True)
@@ -333,6 +363,14 @@ class CanbusProtocol:
                 print(f"   ID: {res_id_hex}")
                 print(f"   Data (Hex):  {res_data_hex}")
                 
+                decoded_data = self.decoder_response(
+                    response_message.data
+                )
+
+                if return_decoded:
+                    return res_id_hex, res_data_hex, decoded_data
+
+                return res_id_hex, res_data_hex
                 decoded_data = self.decoder_response(
                     response_message.data
                 )
@@ -424,7 +462,20 @@ class CanbusProtocol:
                 dc_current = val_data_low_s * 0.01
                 dc_power = dc_voltage * dc_current
 
+                dc_voltage = val_data_high * 0.1
+                dc_current = val_data_low_s * 0.01
+                dc_power = dc_voltage * dc_current
+
                 print("Register Address: 0x000F - Read DC side, voltage and current")
+                print(f"DC Side Voltage: {dc_voltage:.1f} V")
+                print(f"DC Side Current: {dc_current:.2f} A")
+                print(f"DC Side Power: {dc_power:.2f} W")
+
+                return {
+                    "dc_voltage": round(dc_voltage, 2),
+                    "dc_current": round(dc_current, 2),
+                    "dc_power": round(dc_power, 2)
+                }
                 print(f"DC Side Voltage: {dc_voltage:.1f} V")
                 print(f"DC Side Current: {dc_current:.2f} A")
                 print(f"DC Side Power: {dc_power:.2f} W")
@@ -587,6 +638,7 @@ class CanbusProtocol:
 
             case _:
                 print(f"Unknown Register Address: 0x{register_number:04X}")
+        return{}
         return{}
 
     def build_set_command(self, reg_address, decimal_value, sub_mode=0): #แปลงเลขฐาน 10 เป็นชุดคำสั่งเลขฐาน 16 #ใส่ reg adds
