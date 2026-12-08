@@ -15,13 +15,12 @@ class Canconfigpage(BasePage):
     button_color = "#573172"     # Dark purple action buttons
     accent_color = "#a67dc9"     # Lighter purple highlights
 
+        
     def __init__(self, parent, controller=None):
-    # Matches your purple theme while using OperationPage's responsive grid architecture
-    panel_color = "#8056a5"      # Primary card background
-    button_color = "#573172"     # Dark purple action buttons
-    accent_color = "#a67dc9"     # Lighter purple highlights
-
-    def __init__(self, parent, controller=None):
+        panel_color = "#8056a5"      # Primary card background
+        button_color = "#573172"     # Dark purple action buttons
+        accent_color = "#a67dc9"     # Lighter purple highlights
+        
         super().__init__(parent, controller)
         self.controller = controller
         self.config_file = Filemanager.get_required_path("CAN_config.json")

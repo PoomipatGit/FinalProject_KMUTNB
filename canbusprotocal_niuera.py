@@ -7,7 +7,8 @@ import pandas as pd
 import threading
 
 class CanbusProtocol:
-    def __init__(self, channel="can0", bitrate=125000,interface="virtual"):
+    def __init__(self, channel="can0", bitrate=125000,
+                interface="virtual"):
 
         print("Setting up CAN bus...")
 
@@ -20,51 +21,29 @@ class CanbusProtocol:
             self.bus = can.interface.Bus(
                 interface="virtual",
                 channel="test",
-                receive_own_messages=True
+                receive_own_messages=False
             )
 
         elif interface == "socketcan":
 
             self.bus = can.interface.Bus(
                 interface="socketcan",
-                channel=channel
-            )
-
-        else:
-            raise ValueError("Unsupported CAN interface")
-
-    def __init__(self, channel="can0", bitrate=125000,interface="virtual"):
-
-        print("Setting up CAN bus...")
-
-        self.interface = interface
-        self.channel = channel
-        self.bitrate = bitrate
-
-        if interface == "virtual":
-
-            self.bus = can.interface.Bus(
-                interface="virtual",
-                channel="test",
-                receive_own_messages=True
-            )
-
-        elif interface == "socketcan":
-
-            self.bus = can.interface.Bus(
-                interface="socketcan",
-                channel=channel
+                channel=channel,
+                receive_own_messages=False
             )
 
         else:
             raise ValueError("Unsupported CAN interface")
 
         self.is_running = False
+
         self.command_database = {}
         self.command_database_path = None
 
-        print(f"CAN bus setup complete: {interface}")
-
+        print(
+            f"[CAN DRIVER]: {self.channel} initialized "
+            f"({self.interface}, {self.bitrate} bps requested)"
+        )
     def set_filter(self,can_id): # can id ของ send ที่ต้องการรับ response เช่น 0x06180780
         bin_str = f"{can_id:029b}"
         protno = bin_str[0:9]
@@ -294,19 +273,6 @@ class CanbusProtocol:
             self.send_raw_frame(can_id, payload)
             data_hex_str = " ".join(f"{b:02X}" for b in payload)
             print(f"-> Sent Request: ID: {hex(can_id)} Data: {data_hex_str}")
-            # ==========================================
-            # ส่วนจำลอง (MOCK RESPONSE): หลอกว่ามีอุปกรณ์ตอบกลับ
-            # ==========================================
-            if can_id == 0x06180780 and func_code == 0x10 and reg_adds_high == 0x00 and reg_adds_low == 0x01: 
-                mock_data = [0x41, 0xF0, 0x00, 0x01, 0x08, 0xE8, 0x00, 0x00] 
-                mock_msg = can.Message(
-                    arbitration_id=0x061F8000,
-                    data=mock_data,
-                    is_extended_id=True
-                )
-                self.bus.send(mock_msg)
-            # ==========================================
-            
             response_message = self.bus.recv(timeout=timeout) #เวลารอ
             if response_message:
                 print(f"<- Response Received")
@@ -338,7 +304,6 @@ class CanbusProtocol:
             self.close()
             print("System closed successfully")
             
-    def read_once_fromgui(self,can_id,payload,timeout=1.0,return_decoded=False): #0C 20 07 80 , 03 00 00 77 00 00 00 00
     def read_once_fromgui(self,can_id,payload,timeout=1.0,return_decoded=False): #0C 20 07 80 , 03 00 00 77 00 00 00 00
         can_id, payload = self.conv_hextodec(can_id,payload)
         self.set_filter(can_id)

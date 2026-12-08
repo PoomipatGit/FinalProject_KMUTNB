@@ -1,24 +1,76 @@
 import queue
 import threading
 import time
-import json  # Cleaner and safer than pprint for dictionaries
+import json 
 import importlib.util
 import os
 import pandas as pd
 import can
 import re
-from CAN_simulator import CANSimulator #dont forget to comment this off
-from CAN_simulator import CANSimulator #dont forget to comment this off
+from CAN_simulator import CANSimulator 
+from CAN_environment import CANEnvironment
 
-def load_driver_class(driver_path: str):
-	"""Dynamically loads CanbusProtocol from any selected driver .py file."""
-	base_dir = os.path.dirname(os.path.abspath(__file__))
-	full_path = driver_path if os.path.isabs(driver_path) else os.path.join(base_dir, driver_path)
+# ============================================================
+# CAN ENVIRONMENT CONFIGURATION
+# ============================================================
 
-	spec = importlib.util.spec_from_file_location("active_can_driver", full_path)
-	module = importlib.util.module_from_spec(spec)
-	spec.loader.exec_module(module)
-	return module.CanbusProtocol
+# Available modes:
+# "DEV"          : Software development using virtual CAN
+# "HARDWARE_SIM" : CAN0 controller <--> CAN1 simulator
+# "REAL"         : CAN0 controller <--> Real NIUERA module
+
+CAN_MODE = "HARDWARE_SIM"
+
+CAN_BITRATE = 125000
+
+# ------------------------------------------------------------
+# Environment selection
+# ------------------------------------------------------------
+
+if CAN_MODE == "DEV":
+
+    CAN_INTERFACE = "virtual"
+    CAN_CHANNEL = "test"
+
+    SIMULATOR_ENABLED = True
+    SIMULATOR_CHANNEL = "test"
+
+elif CAN_MODE == "HARDWARE_SIM":
+
+    CAN_INTERFACE = "socketcan"
+    CAN_CHANNEL = "can0"
+
+    SIMULATOR_ENABLED = True
+    SIMULATOR_CHANNEL = "can1"
+
+elif CAN_MODE == "REAL":
+
+    CAN_INTERFACE = "socketcan"
+    CAN_CHANNEL = "can0"
+
+    SIMULATOR_ENABLED = False
+    SIMULATOR_CHANNEL = None
+
+else:
+    raise ValueError(f"Invalid CAN_MODE: {CAN_MODE}")
+
+# ------------------------------------------------------------
+# Configuration summary
+# ------------------------------------------------------------
+
+print("=" * 50)
+print(f"[CAN CONFIG] Mode      : {CAN_MODE}")
+print(f"[CAN CONFIG] Interface : {CAN_INTERFACE}")
+print(f"[CAN CONFIG] Channel   : {CAN_CHANNEL}")
+print(f"[CAN CONFIG] Bitrate   : {CAN_BITRATE}")
+print(f"[CAN CONFIG] Simulator : {SIMULATOR_ENABLED}")
+print(f"[CAN CONFIG] Sim CH    : {SIMULATOR_CHANNEL}")
+
+if CAN_MODE == "REAL":
+    print("[WARNING] REAL HARDWARE CONTROL ENABLED")
+
+print("=" * 50)
+
 
 def load_driver_class(driver_path: str):
 	"""Dynamically loads CanbusProtocol from any selected driver .py file."""
@@ -56,11 +108,10 @@ VALUE_CONFIG = {
 	},
 	"DCA_lim": {
 			"package_key": lambda pkg: pkg["limits"]["pos_current_limit"],
-	"DCA_lim": {
-			"package_key": lambda pkg: pkg["limits"]["pos_current_limit"],
 			"encoder": encode_current_to_can_bytes,
 		},
-}
+	}
+
 class ConstantTelemetryWorker:
 
 	def __init__(self, shared_data: dict, data_queue: queue.Queue = None):
@@ -80,7 +131,11 @@ class ConstantTelemetryWorker:
 		self._fixed_read_interval = 0.1
 		self._cc_enter_ratio = 0.98
 		self._cc_exit_ratio = 0.95
-		self.can_simulator = None #simulator, remove this line when using real hardware
+		self.can_simulator = None 
+		self.can_environment = CANEnvironment(
+			mode=CAN_MODE,
+			bitrate=CAN_BITRATE
+		)
 		# Safety shutdown control
 		self._shutdown_requested = threading.Event()
 		self._shutdown_finished = threading.Event()
@@ -90,56 +145,86 @@ class ConstantTelemetryWorker:
 		self.shared_data["fault_latched"] = False
 		self.shared_data["fault_reason"] = ""
 
+
 	def start(self):
+
 		if self.is_running:
 			return
-		if self.can_driver is None:
-			try:
-				DriverClass = load_driver_class(
-					"canbusprotocal_niuera.py"
-				)
 
-				self.can_driver = DriverClass(
-					channel="can0",
-					bitrate=125000,
-					interface="virtual"
-				)
-
-				print("[CAN INIT] Driver initialized successfully")
-
-			except Exception as e:
-				print(f"[CAN INIT ERROR]: {e}")
-				return
+		if self.can_driver is not None or self.can_simulator is not None:
+			print("[CAN INIT ERROR]: Existing CAN resources detected")
 			return
-		if self.can_driver is None:
-			try:
-				DriverClass = load_driver_class(
-					"canbusprotocal_niuera.py"
+
+		try:
+			self.can_environment.setup()
+			self.can_environment.start_dump()
+			# Initialize CAN driver based on selected environment
+			DriverClass = load_driver_class(
+				"canbusprotocal_niuera.py"
+			)
+
+			self.can_driver = DriverClass(
+				channel=CAN_CHANNEL,
+				bitrate=CAN_BITRATE,
+				interface=CAN_INTERFACE
+			)
+
+			print(f"[CAN INIT]: Mode = {CAN_MODE}")
+			print(f"[CAN INIT]: Driver started on {CAN_CHANNEL}")
+
+			# Start simulator ONLY in simulation environments
+			if CAN_MODE in ("DEV", "HARDWARE_SIM"):
+
+				self.can_simulator = CANSimulator(
+					channel=SIMULATOR_CHANNEL,
+					interface=CAN_INTERFACE
 				)
 
-				self.can_driver = DriverClass(
-					channel="can0",
-					bitrate=125000,
-					interface="virtual"
+				self.can_simulator.start()
+
+				print(
+					f"[SIMULATOR]: Started on "
+					f"{SIMULATOR_CHANNEL}"
 				)
 
-				print("[CAN INIT] Driver initialized successfully")
+			elif CAN_MODE == "REAL":
 
-			except Exception as e:
-				print(f"[CAN INIT ERROR]: {e}")
-				return
+				self.can_simulator = None
+
+				print("[SIMULATOR]: Disabled")
+				print("[CAN]: Real hardware mode enabled")
+
+			else:
+				raise ValueError(f"Invalid CAN mode: {CAN_MODE}")
+
+		except Exception as e:
+
+			print(f"[CAN INIT ERROR]: {e}")
+
+			self.is_running = False
+
+			if self.can_simulator is not None:
+				self.can_simulator.stop()
+				self.can_simulator = None
+
+			if self.can_driver is not None:
+				self.can_driver.shutdown()
+				self.can_driver = None
+			self.can_environment.shutdown()
+
+			return
+
+		# Start worker only after CAN initialization succeeds
 		self.is_running = True
-		self.thread = threading.Thread(target=self._run_loop, daemon=True)
+
+		self.thread = threading.Thread(
+			target=self._run_loop,
+			daemon=True
+		)
+
 		self.thread.start()
+
 		print("[GATEWAY]: Constant background worker started.")
-
-		if self.can_driver.interface == "virtual":#dont have to remove
-			self.can_simulator = CANSimulator(channel="test")
-			self.can_simulator.start()
-
-		if self.can_driver.interface == "virtual":#dont have to remove
-			self.can_simulator = CANSimulator(channel="test")
-			self.can_simulator.start()
 
 	def stop(self):
 
@@ -169,9 +254,13 @@ class ConstantTelemetryWorker:
 
 		if self.can_simulator is not None:
 			self.can_simulator.stop()
+			self.can_simulator = None
 
 		if self.can_driver is not None:
 			self.can_driver.shutdown()
+			self.can_driver = None
+		
+		self.can_environment.shutdown()
 
 		print("[SAFETY]: Worker stopped")
 
@@ -203,9 +292,13 @@ class ConstantTelemetryWorker:
 
 		if self.can_simulator is not None:
 			self.can_simulator.stop()
+			self.can_simulator = None
 
 		if self.can_driver is not None:
 			self.can_driver.shutdown()
+			self.can_driver = None
+		
+		self.can_environment.shutdown()
 
 		print("[SAFETY]: Worker stopped")
 
@@ -231,31 +324,15 @@ class ConstantTelemetryWorker:
 							cmd = cmd_q.get_nowait()
 							action = cmd.get("action")
 
-							if action in ("LOAD_DRIVER", "REINIT_CAN"):
-								cfg = cmd.get("config") or self.shared_data.get("can_config", {})
-								drv_file = cmd.get("driver_file") or cfg.get("driver_file", "canbusprotocal_niuera.py")
-								try:
-									DriverClass = load_driver_class(drv_file)
-									if hasattr(self, "can_driver") and self.can_driver:
-										self.can_driver.shutdown()
-									self.can_driver = DriverClass(
-										channel=cfg.get("interface", "can0"),
-										bitrate=int(cfg.get("baudrate_kbps", 250)) * 1000,
-										interface="virtual"#socketcan
-										interface="virtual"#socketcan
-									)
-									print("[CAN INIT] Driver initialized successfully")
-									print("[CAN INIT] Driver object:", self.can_driver)
-									print("[CAN INIT] Interface:", self.can_driver.interface)
-									self._fixed_signature = None
-									print("[CAN INIT] Driver initialized successfully")
-									print("[CAN INIT] Driver object:", self.can_driver)
-									print("[CAN INIT] Interface:", self.can_driver.interface)
-									self._fixed_signature = None
-									self.shared_data["can_config_feedback"] = f"Loaded driver: {os.path.basename(drv_file)}"
-								except Exception as e:
-									self.shared_data["can_config_feedback"] = f"Driver load failed: {e}"
+							if action in ("LOAD_DRIVER", "REINIT_CAN", "DISCONNECT_CAN"):
+								feedback = (
+									f"{action} blocked. "
+									f"Environment locked to {CAN_MODE}"
+								)
 
+								print(f"[CAN CONFIG]: {feedback}")
+
+								self.shared_data["can_config_feedback"] = feedback
 							elif action == "DISCONNECT_CAN":
 								if hasattr(self, "can_driver") and self.can_driver:
 									self.can_driver.shutdown()
@@ -336,7 +413,7 @@ class ConstantTelemetryWorker:
 					self._last_printed_signature = current_signature
 
 				# Fast loop telemetry updates
-				"""
+				
 				"""
 				self.shared_data["dc_voltage"] = 48.05
 				self.shared_data["dc_current"] = 5.21
@@ -600,244 +677,86 @@ class ConstantTelemetryWorker:
 		if previous_mode != new_mode:
 			print(f"[REGULATION]: {previous_mode} -> {new_mode}")
 
-
-
-	def send_fixed_dataframe(self, df: pd.DataFrame,timeout=0.1,require_run=True) -> pd.DataFrame:
-
-		if self.can_driver is None:
-			raise RuntimeError("CAN driver not initialized")
-
-		result_log = []
-
-		# Filter TX commands
-		tx_df = df[
-			df["TxRx"].astype(str).str.strip().str.upper() == "TX"
-		]
-
-		if tx_df.empty:
-			raise ValueError("No TX commands found")
-
-		# Validate all commands before transmission
-		for index, row in tx_df.iterrows():
-
-			identifier = int(
-				str(row["Identifier"]).replace(" ", ""), 16
-			)
-
-			if not 0 <= identifier <= 0x1FFFFFFF:
-				raise ValueError(f"Invalid identifier at row {index}")
-
-			if len(bytes.fromhex(row["CAN Data"])) != 8:
-				raise ValueError(f"Invalid payload at row {index}")
-
-		# Send commands
-		for index, row in tx_df.iterrows():
-
-			if require_run and self.shared_data.get("system_stage") != "Run":
-				raise RuntimeError("Operation cancelled")
-
-			name = row["Name"]
-			identifier = row["Identifier"]
-			can_data = row["CAN Data"]
-
-			# Call function from canbusprotocal_niuera.py
-			response = self.can_driver.read_once_fromgui(
-				can_id=identifier,
-				payload=can_data,
-				timeout=timeout,
-				return_decoded=True
-			)
-
-			if response is None:
-				raise TimeoutError(f"{name}: No response")
-
-			res_id_hex, res_data_hex, decoded_data = response
-
-			tx = bytes.fromhex(can_data)
-			rx = bytes.fromhex(res_data_hex)
-
-			if (
-				len(rx) != 8
-				or rx[0] != 0x42
-				or rx[1] != 0xF0
-				or rx[2:4] != tx[2:4]
-			):
-				raise RuntimeError(f"{name}: Invalid response")
-			if decoded_data:
-				self.shared_data.update(decoded_data)
-
-			result_log.append({
-				"Name": name,
-				"Identifier": identifier,
-				"CAN Data": can_data,
-				"Response ID": res_id_hex,
-				"Response Data": res_data_hex,
-				"Status": "SUCCESS"
-			})
-
-		return pd.DataFrame(result_log)
-			self.background_warning.append(warn_msg)
-			return
-
-		print("\n========== FILLED DATAFRAME ==========")
-		print(df_filled.to_string(index=False))
-
-		# Check system stage before sending
-		print("Stage:", pkg.get("system_stage"))
-		print("Driver:", self.can_driver)
-		if pkg.get("system_stage") != "Run":
-			self._fixed_signature = signature
-			print("[CAN]: Output disabled - Monitoring only")
-			return
-
-		# Check CAN connection
-		if self.can_driver is None:
-			print("[CAN]: Driver not initialized")
-			return
-		print("Starting CAN transmission")
-		# Send CAN commands
-		self._fixed_end_df = df_end.copy()
-		self._fixed_active = True
-		df_response = self.send_fixed_dataframe(df_init)
-		self._fixed_cont_df = df_cont.copy()
-		self._last_fixed_read = 0.0
-		self._fixed_signature = signature  # Missing line
-		print("Transmission completed")
-		print("\n========== RESPONSE DATAFRAME ==========")
-		print(df_response.to_string(index=False))
-	
-	def detect_fixed_cv_regulation(self):
-
-		if self.shared_data.get("system_stage") != "Run":
-			self.shared_data["active_regulation_mode"] = "Standby"
-			return
-
-		voltage = self.shared_data.get("dc_voltage", 0.0)
-		current = self.shared_data.get("dc_current", 0.0)
-
-		target_voltage = self.shared_data.get("target_voltage", 0.0)
-
-		limits = self.shared_data.get("limits", {})
-		current_limit = limits.get("pos_current_limit", 0.0)
-
-		previous_mode = self.shared_data.get(
-			"active_regulation_mode", "CV"
-		)
-
-		if current_limit <= 0 or target_voltage <= 0:
-			self.shared_data["active_regulation_mode"] = "Unknown"
-			return
-
-		voltage_tolerance = max(0.5, target_voltage * 0.01)
-
-		if previous_mode == "CC":
-
-			if (
-				current < current_limit * self._cc_exit_ratio
-				and abs(voltage - target_voltage) <= voltage_tolerance
-			):
-				new_mode = "CV"
-			else:
-				new_mode = "CC"
-
-		else:
-
-			if (
-				current >= current_limit * self._cc_enter_ratio
-				and voltage < target_voltage - voltage_tolerance
-			):
-				new_mode = "CC"
-
-			elif abs(voltage - target_voltage) <= voltage_tolerance:
-				new_mode = "CV"
-
-			else:
-				new_mode = "Unknown"
-
-		self.shared_data["active_regulation_mode"] = new_mode
-
-		if previous_mode != new_mode:
-			print(f"[REGULATION]: {previous_mode} -> {new_mode}")
-
-
-
-	def send_fixed_dataframe(self, df: pd.DataFrame,timeout=0.1,require_run=True) -> pd.DataFrame:
-
-		if self.can_driver is None:
-			raise RuntimeError("CAN driver not initialized")
-
-		result_log = []
-
-		# Filter TX commands
-		tx_df = df[
-			df["TxRx"].astype(str).str.strip().str.upper() == "TX"
-		]
-
-		if tx_df.empty:
-			raise ValueError("No TX commands found")
-
-		# Validate all commands before transmission
-		for index, row in tx_df.iterrows():
-
-			identifier = int(
-				str(row["Identifier"]).replace(" ", ""), 16
-			)
-
-			if not 0 <= identifier <= 0x1FFFFFFF:
-				raise ValueError(f"Invalid identifier at row {index}")
-
-			if len(bytes.fromhex(row["CAN Data"])) != 8:
-				raise ValueError(f"Invalid payload at row {index}")
-
-		# Send commands
-		for index, row in tx_df.iterrows():
-
-			if require_run and self.shared_data.get("system_stage") != "Run":
-				raise RuntimeError("Operation cancelled")
-
-			name = row["Name"]
-			identifier = row["Identifier"]
-			can_data = row["CAN Data"]
-
-			# Call function from canbusprotocal_niuera.py
-			response = self.can_driver.read_once_fromgui(
-				can_id=identifier,
-				payload=can_data,
-				timeout=timeout,
-				return_decoded=True
-			)
-
-			if response is None:
-				raise TimeoutError(f"{name}: No response")
-
-			res_id_hex, res_data_hex, decoded_data = response
-
-			tx = bytes.fromhex(can_data)
-			rx = bytes.fromhex(res_data_hex)
-
-			if (
-				len(rx) != 8
-				or rx[0] != 0x42
-				or rx[1] != 0xF0
-				or rx[2:4] != tx[2:4]
-			):
-				raise RuntimeError(f"{name}: Invalid response")
-			if decoded_data:
-				self.shared_data.update(decoded_data)
-
-			result_log.append({
-				"Name": name,
-				"Identifier": identifier,
-				"CAN Data": can_data,
-				"Response ID": res_id_hex,
-				"Response Data": res_data_hex,
-				"Status": "SUCCESS"
-			})
-
-		return pd.DataFrame(result_log)
 	def _handle_fixed_source_cc(self, pkg: dict):
-		# Implement logic for Fixed CC Source
+	# Implement logic for Fixed CC Source
 		pass
+
+	def send_fixed_dataframe(self, df: pd.DataFrame,timeout=0.1,require_run=True) -> pd.DataFrame:
+
+		if self.can_driver is None:
+			raise RuntimeError("CAN driver not initialized")
+
+		result_log = []
+
+		# Filter TX commands
+		tx_df = df[
+			df["TxRx"].astype(str).str.strip().str.upper() == "TX"
+		]
+
+		if tx_df.empty:
+			raise ValueError("No TX commands found")
+
+		# Validate all commands before transmission
+		for index, row in tx_df.iterrows():
+
+			identifier = int(
+				str(row["Identifier"]).replace(" ", ""), 16
+			)
+
+			if not 0 <= identifier <= 0x1FFFFFFF:
+				raise ValueError(f"Invalid identifier at row {index}")
+
+			if len(bytes.fromhex(row["CAN Data"])) != 8:
+				raise ValueError(f"Invalid payload at row {index}")
+
+		# Send commands
+		for index, row in tx_df.iterrows():
+
+			if require_run and self.shared_data.get("system_stage") != "Run":
+				raise RuntimeError("Operation cancelled")
+
+			name = row["Name"]
+			identifier = row["Identifier"]
+			can_data = row["CAN Data"]
+
+			# Call function from canbusprotocal_niuera.py
+			response = self.can_driver.read_once_fromgui(
+				can_id=identifier,
+				payload=can_data,
+				timeout=timeout,
+				return_decoded=True
+			)
+
+			if response is None:
+				raise TimeoutError(f"{name}: No response")
+
+			res_id_hex, res_data_hex, decoded_data = response
+
+			tx = bytes.fromhex(can_data)
+			rx = bytes.fromhex(res_data_hex)
+
+			if (
+				len(rx) != 8
+				or rx[0] != 0x42
+				or rx[1] != 0xF0
+				or rx[2:4] != tx[2:4]
+			):
+				raise RuntimeError(f"{name}: Invalid response")
+			if decoded_data:
+				self.shared_data.update(decoded_data)
+
+			result_log.append({
+				"Name": name,
+				"Identifier": identifier,
+				"CAN Data": can_data,
+				"Response ID": res_id_hex,
+				"Response Data": res_data_hex,
+				"Status": "SUCCESS"
+			})
+			time.sleep(1)
+			
+
+		return pd.DataFrame(result_log)
 
 	def _handle_fixed_source_cp(self, pkg: dict):
 		# Implement logic for Fixed CP Source
@@ -1088,3 +1007,41 @@ class ConstantTelemetryWorker:
 
 			self.is_running = False
 			self._shutdown_finished.set()
+
+	
+	def apply_protection_settings(self, cfg: dict):
+		"""ส่งคำสั่งตั้งค่า Protection (0x0086 - 0x008E) ผ่าน CanbusProtocol"""
+		if not cfg:
+			return
+		if self.can_driver is None:
+			print("[PROTECTION ERROR]: CAN driver not initialized")
+			return
+		if self.shared_data.get("system_stage") == "Run":
+			print("[PROTECTION SKIPPED]: Cannot set protection while system_stage == Run")
+			return
+
+		# แปลงค่าจาก UI เป็น (reg_address, decimal_value, sub_mode) ตามสเกลของ CanbusProtocol
+		island_val = 0 if cfg.get("anti_islanding", True) else 1  # 0=Enable, 1=Disable
+		commands = [
+		(0x0086, island_val, 0),
+		(0x0087, round(float(cfg.get("dc_uvp_v", 145.0)) * 10), 0),
+		(0x0088, round(float(cfg.get("dc_ovp_v", 1030.0)) * 10), 0),
+		(0x0089, round(float(cfg.get("ac_uvp_t", 1.00)) * 100), round(float(cfg.get("ac_uvp_v", 260.0)) * 10)),
+		(0x008A, round(float(cfg.get("ac_ovp_t", 1.00)) * 100), round(float(cfg.get("ac_ovp_v", 530.0)) * 10)),
+		(0x008B, round(float(cfg.get("ac_uf1_t", 1.00)) * 100), round(float(cfg.get("ac_uf1_hz", 45.00)) * 100)),
+		(0x008C, round(float(cfg.get("ac_of1_t", 1.00)) * 100), round(float(cfg.get("ac_of1_hz", 65.00)) * 100)),
+		(0x008D, round(float(cfg.get("ac_uf2_t", 0.20)) * 100), round(float(cfg.get("ac_uf2_hz", 45.00)) * 100)),
+		(0x008E, round(float(cfg.get("ac_of2_t", 0.20)) * 100), round(float(cfg.get("ac_of2_hz", 65.00)) * 100)),
+		]
+
+		print("\n===== APPLYING PROTECTION SETTINGS (0x0086 - 0x008E) =====")
+		for reg_addr, dec_val, sub_mode in commands:
+			can_data_bytes = self.can_driver.build_set_command(reg_addr, dec_val, sub_mode)
+			payload_hex = " ".join(f"{b:02X}" for b in can_data_bytes)
+			res = self.can_driver.read_once_fromgui(
+				can_id="06 18 07 80",
+				payload=payload_hex,
+				timeout=0.2,
+			)
+			if res is None:
+				print(f"[PROTECTION WARN]: No response for register 0x{reg_addr:04X}")

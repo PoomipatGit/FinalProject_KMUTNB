@@ -7,13 +7,15 @@ import time
 
 class CANSimulator:
 
-    def __init__(self, channel="test"):
+    def __init__(self, channel="test", interface="virtual"):
 
         self.bus = can.interface.Bus(
-            interface="virtual",
+            interface=interface,
             channel=channel,
             receive_own_messages=False
         )
+        self.channel = channel
+        self.interface = interface
 
         self.is_running = False
         self.thread = None
@@ -47,7 +49,10 @@ class CANSimulator:
 
         self.thread.start()
 
-        print("[SIMULATOR]: Virtual NIUERA module started")
+        print(
+            f"[SIMULATOR]: NIUERA module started "
+            f"on {self.channel} ({self.interface})"
+        )
 
     def _run_loop(self):
 
