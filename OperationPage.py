@@ -38,7 +38,7 @@ class OperationPage(BasePage):
     }
 
     AUTO_SEQUENCE_FILES = {
-        ("Source", "Fixed"): "Fixed_src.csv",
+        ("Source", "Fixed"): "Fixed_src_CV.csv",
         ("Source", "Step"): "Step_src.csv",
         ("Sink (On-Grid)", "Fixed"): "Fixed_snk.csv",
         ("Sink (On-Grid)", "Step"): "Step_snk.csv",

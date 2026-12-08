@@ -30,7 +30,7 @@ class CANSimulator:
         # Simulated resistive load & dynamic waveform parameters
         self.load_resistance = 100.0
         self.actual_voltage = 0.0
-        self.ramp_rate_v_per_s = 25.0   # อัตราการไต่ระดับแรงดัน (V/วินาที)
+        self.ramp_rate_v_per_s = 200.0   # อัตราการไต่ระดับแรงดัน (V/วินาที)
         self.sine_freq_hz = 0.5         # ความถี่คลื่น sine ของกระแส (Hz)
         self._sim_start_time = time.monotonic()
         self._last_sim_time = self._sim_start_time
@@ -187,6 +187,7 @@ class CANSimulator:
         self.send_response(register, response_data)
 
     def get_dc_output(self):
+
         now = time.monotonic()
         dt = min(0.5, max(0.0, now - self._last_sim_time))
         self._last_sim_time = now
@@ -195,22 +196,34 @@ class CANSimulator:
             self.actual_voltage = 0.0
             return 0.0, 0.0
 
-        # ค่อยๆ ไต่ระดับ actual_voltage เข้าหา target_voltage ตามอัตรา ramp_rate_v_per_s
-        diff = self.target_voltage - self.actual_voltage
+        # Calculate maximum voltage allowed by current limit
+        current_limit = max(0.0, self.current_limit)
+        voltage_limit = current_limit * self.load_resistance
+
+        # Automatic CV/CC regulation
+        effective_target = min(
+            self.target_voltage,
+            voltage_limit
+        )
+
+        # Voltage ramp
+        diff = effective_target - self.actual_voltage
         max_step = self.ramp_rate_v_per_s * dt
+
         if abs(diff) <= max_step:
-            self.actual_voltage = self.target_voltage
+            self.actual_voltage = effective_target
         else:
-            self.actual_voltage += max_step if diff > 0 else -max_step
+            self.actual_voltage += (
+                max_step if diff > 0 else -max_step
+            )
 
-        # คำนวณกระแสพื้นฐานจากโหลด แล้วบวกคลื่น sine เพื่อจำลองการแกว่งของกระแส
-        i_base = self.actual_voltage / self.load_resistance
-        amp = 0.3 * max(1.0, i_base)
-        t_elapsed = now - self._sim_start_time
-        i_sine = amp * math.sin(2.0 * math.pi * self.sine_freq_hz * t_elapsed)
+        # Enforce current limit immediately
+        self.actual_voltage = max(
+            0.0,
+            min(self.actual_voltage, voltage_limit)
+        )
 
-        # จำกัดกระแสให้อยู่ในช่วง [0, current_limit]
-        current = max(0.0, min(i_base + i_sine, max(0.0, self.current_limit)))
+        current = self.actual_voltage / self.load_resistance
 
         return self.actual_voltage, current
 

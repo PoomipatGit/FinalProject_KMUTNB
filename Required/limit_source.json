@@ -1,5 +1,5 @@
 {
-    "pos_voltage_limit": 0.0,
+    "pos_voltage_limit": 700.0,
     "neg_voltage_limit": 0.0,
     "pos_current_limit": 5.0,
     "neg_current_limit": 0.0,
