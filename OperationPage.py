@@ -16,7 +16,7 @@ class OperationPage(BasePage):
     label_color = "#145374"      # Dark teal/blue
     button_color = "#00334e"
     accent_color = "#5588a3"
-
+    font_size = 14
     # Supported mode hierarchy
 # Supported mode hierarchy per Power Mode
     MODE_HIERARCHY = {
@@ -172,13 +172,13 @@ class OperationPage(BasePage):
         # Row 0: Power Direction / Operating Quadrant (Source, Sink, Seamless)
         tk.Label(
             self.stage_container, text="Power Mode :",
-            font=("Helvetica", 9, "bold"), bg=self.label_color, fg="#FFFFFF"
+            font=("Helvetica", self.font_size, "bold"), bg=self.label_color, fg="#FFFFFF"
         ).grid(row=0, column=0, sticky="e", padx=(14, 5), pady=(2, 1))
 
         self.dir_dropdown = ttk.Combobox(
             self.stage_container, textvariable=self.operation_dir_var,
             values=["Source", "Sink (On-Grid)", "Sink (Off-Grid)", "Seamless"],
-            state="readonly", width=13, font=("Helvetica", 8, "bold")
+            state="readonly", width=13, font=("Helvetica", self.font_size, "bold")
         )
         self.dir_dropdown.grid(row=0, column=1, sticky="w", pady=(2, 1))
         self.dir_dropdown.bind("<<ComboboxSelected>>", self.on_direction_change)
@@ -186,13 +186,13 @@ class OperationPage(BasePage):
         # Row 1: System Stage (Output, Ping, Standby)
         tk.Label(
             self.stage_container, text="System Stage :",
-            font=("Helvetica", 9, "bold"), bg=self.label_color, fg="#FFFFFF"
+            font=("Helvetica", self.font_size, "bold"), bg=self.label_color, fg="#FFFFFF"
         ).grid(row=1, column=0, sticky="e", padx=(14, 5), pady=(1, 2))
 
         self.stage_dropdown = ttk.Combobox(
             self.stage_container, textvariable=self.system_stage_var,
             values=["Run", "Ping", "Standby"], state="readonly",
-            width=9, font=("Helvetica", 8, "bold")
+            width=9, font=("Helvetica", self.font_size, "bold")
         )
         self.stage_dropdown.grid(row=1, column=1, sticky="w", pady=(1, 2))
         self.stage_dropdown.bind("<<ComboboxSelected>>", self.on_stage_change)
@@ -209,7 +209,7 @@ class OperationPage(BasePage):
         lbl_title = tk.Label(
             self.ctrl_frame,
             text="Control parameter",
-            font=("Helvetica", 9, "bold"),
+            font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color,
             fg="#FFFFFF"
         )
@@ -229,7 +229,7 @@ class OperationPage(BasePage):
         top_sel_frame.grid_rowconfigure((0, 5), weight=1)
 
         tk.Label(
-            top_sel_frame, text="Category :", font=("Helvetica", 9, "bold"),
+            top_sel_frame, text="Category :", font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color, fg="#FFFFFF"
         ).grid(row=1, column=0, sticky="w", pady=(0, 2))
 
@@ -239,13 +239,13 @@ class OperationPage(BasePage):
             values=list(self.MODE_HIERARCHY.keys()),
             state="readonly",
             width=9,
-            font=("Helvetica", 9, "bold")
+            font=("Helvetica", self.font_size, "bold")
         )
         self.category_dropdown.grid(row=2, column=0, sticky="w", pady=(0, 10))
         self.category_dropdown.bind("<<ComboboxSelected>>", self.on_category_change)
 
         tk.Label(
-            top_sel_frame, text="Control :", font=("Helvetica", 9, "bold"),
+            top_sel_frame, text="Control :", font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color, fg="#FFFFFF"
         ).grid(row=3, column=0, sticky="w", pady=(0, 2))
 
@@ -255,7 +255,7 @@ class OperationPage(BasePage):
             values=self.MODE_HIERARCHY["Fixed"],
             state="readonly",
             width=9,
-            font=("Helvetica", 9, "bold")
+            font=("Helvetica", self.font_size, "bold")
         )
         self.sub_mode_dropdown.grid(row=4, column=0, sticky="w")
         self.sub_mode_dropdown.bind("<<ComboboxSelected>>", self.on_sub_mode_change)
@@ -275,7 +275,7 @@ class OperationPage(BasePage):
         self.btn_update = tk.Button(
             self.seq_btn_frame,
             text="UPDATE",
-            font=("Helvetica", 10, "bold"),
+            font=("Helvetica", self.font_size, "bold"),
             bg=self.button_color,
             fg="#FFFFFF",
             activebackground=self.accent_color,
@@ -292,7 +292,7 @@ class OperationPage(BasePage):
         self.btn_seq = tk.Button(
             self.seq_btn_frame,
             text="Config",
-            font=("Helvetica", 9, "bold"),
+            font=("Helvetica", self.font_size, "bold"),
             bg=self.button_color,
             fg="#FFFFFF",
             activebackground=self.accent_color,
@@ -317,7 +317,7 @@ class OperationPage(BasePage):
         self.dc_frame.grid(row=0, column=2, rowspan=2, sticky="nsew", padx=2, pady=2)
 
         tk.Label(
-            self.dc_frame, text="DC Side", font=("Helvetica", 10, "bold"),
+            self.dc_frame, text="DC Side", font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color, fg="#FFFFFF"
         ).pack(side="top", pady=(4, 6))
 
@@ -342,7 +342,7 @@ class OperationPage(BasePage):
         self.run_led = tk.Label(
             status_frame,
             text="●",
-            font=("Helvetica", 14, "bold"),
+            font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color,
             fg="#888888"
         )
@@ -352,7 +352,7 @@ class OperationPage(BasePage):
         self.run_status_lbl = tk.Label(
             status_frame,
             text="STANDBY",
-            font=("Helvetica", 8, "bold"),
+            font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color,
             fg="#AAAAAA"
         )
@@ -362,7 +362,7 @@ class OperationPage(BasePage):
         self.regulation_lbl = tk.Label(
             status_frame,
             text="--",
-            font=("Helvetica", 10, "bold"),
+            font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color,
             fg="#AAAAAA"
         )
@@ -374,7 +374,7 @@ class OperationPage(BasePage):
         self.ac_frame.grid(row=0, column=3, rowspan=2, sticky="nsew", padx=2, pady=2)
 
         tk.Label(
-            self.ac_frame, text="AC Side", font=("Helvetica", 10, "bold"),
+            self.ac_frame, text="AC Side", font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color, fg="#FFFFFF"
         ).pack(side="top", pady=(4, 6))
 
@@ -390,12 +390,12 @@ class OperationPage(BasePage):
     def _build_monitor_row(self, parent, row_idx, title, var):
         parent.grid_rowconfigure(row_idx, weight=1)
         tk.Label(
-            parent, text=title, font=("Helvetica", 9, "bold"),
+            parent, text=title, font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color, fg="#DCE2E8", anchor="w"
         ).grid(row=row_idx, column=0, sticky="w", padx=2, pady=1)
 
         tk.Label(
-            parent, textvariable=var, font=("Helvetica", 9, "bold"),
+            parent, textvariable=var, font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color, fg="#FFFFFF", anchor="e"
         ).grid(row=row_idx, column=1, sticky="e", padx=2, pady=1)
 
@@ -409,7 +409,7 @@ class OperationPage(BasePage):
         self.limit_frame.grid(row=2, column=3, rowspan=2, sticky="nsew", padx=2, pady=2)
 
         tk.Label(
-            self.limit_frame, text="Limit parameter", font=("Helvetica", 9, "bold"),
+            self.limit_frame, text="Limit parameter", font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color, fg="#FFFFFF"
         ).pack(side="top", pady=(2, 1))
 
@@ -422,18 +422,18 @@ class OperationPage(BasePage):
 
         def make_cell(row, col_start, label, var, unit):
             tk.Label(
-                limits_form, text=label, font=("Helvetica", 8, "bold"),
+                limits_form, text=label, font=("Helvetica", self.font_size, "bold"),
                 bg=self.label_color, fg="#FFFFFF"
             ).grid(row=row, column=col_start, sticky="w", padx=(1, 1), pady=1)
 
             ent = tk.Entry(
-                limits_form, textvariable=var, width=4, font=("Helvetica", 8, "bold"),
+                limits_form, textvariable=var, width=4, font=("Helvetica", self.font_size, "bold"),
                 justify="center", bd=1
             )
             ent.grid(row=row, column=col_start + 1, padx=1, pady=1)
 
             tk.Label(
-                limits_form, text=unit, font=("Helvetica", 8, "bold"),
+                limits_form, text=unit, font=("Helvetica", self.font_size, "bold"),
                 bg=self.label_color, fg="#FFFFFF"
             ).grid(row=row, column=col_start + 2, sticky="w", padx=(1, 3), pady=1)
 
@@ -452,7 +452,7 @@ class OperationPage(BasePage):
         self.btn_update_limits = tk.Button(
             limits_form,
             text="UPDATE",
-            font=("Helvetica", 8, "bold"),
+            font=("Helvetica", self.font_size, "bold"),
             bg=self.button_color,
             fg="#FFFFFF",
             activebackground=self.accent_color,
@@ -476,12 +476,12 @@ class OperationPage(BasePage):
         self.plot_container = tk.Frame(self.grid_container, bg="#000000", bd=1, relief="solid")
         self.plot_container.grid(row=2, column=0, rowspan=3, columnspan=3, sticky="nsew", padx=2, pady=2)
 
-        # แถบด้านบนสำหรับวาง Dropdown เลือกแสดงผล (Both / Voltage / Current)
+        # แถบด้านบนสำหรับวาง Dropdown เลือกแสดงผล (ซ้าย) และ CH1-CH4 + Freeze (ขวา)
         plot_header = tk.Frame(self.plot_container, bg="#0B1A24")
         plot_header.pack(side="top", fill="x", padx=2, pady=(2, 0))
 
         tk.Label(
-            plot_header, text="Display:", font=("Helvetica", 8, "bold"),
+            plot_header, text="Display:", font=("Helvetica", self.font_size, "bold"),
             bg="#0B1A24", fg="#A0C4DF"
         ).pack(side="left", padx=(6, 4), pady=2)
 
@@ -492,11 +492,41 @@ class OperationPage(BasePage):
             values=["Both (V & A)", "Voltage (V)", "Current (A)"],
             state="readonly",
             width=14,
-            font=("Helvetica", 8, "bold")
+            font=("Helvetica", self.font_size, "bold")
         )
         self.plot_signal_combo.pack(side="left", pady=2)
         # ผูกอีเวนต์เมื่อเปลี่ยนค่าใน Dropdown ให้สลับเส้นกราฟทันที
         self.plot_signal_combo.bind("<<ComboboxSelected>>", self.on_plot_signal_change)
+
+        # ย้าย CH1-CH4 และปุ่ม Freeze มาชิดขวาบนแถบเดียวกับ Display
+        right_ctrl_bar = tk.Frame(plot_header, bg="#0B1A24")
+        right_ctrl_bar.pack(side="right", padx=(4, 6), pady=2)
+
+        ch_configs = [
+            ("CH1", self.ch1_active, "#FFCC00"),
+            ("CH2", self.ch2_active, "#00FFCC"),
+            ("CH3", self.ch3_active, "#FF66CC"),
+            ("CH4", self.ch4_active, "#66FF66"),
+        ]
+
+        for label, var, color in ch_configs:
+            chk = tk.Checkbutton(
+                right_ctrl_bar, text=label, variable=var, font=("Helvetica", self.font_size, "bold"),
+                bg="#0B1A24", fg=color, selectcolor="#002233",
+                activebackground="#0B1A24", activeforeground=color,
+                padx=2, pady=0, bd=0, highlightthickness=0,
+                command=self.on_channel_toggle
+            )
+            chk.pack(side="left", padx=2)
+
+        self.btn_freeze = tk.Button(
+            right_ctrl_bar, text="❄ Freeze", font=("Helvetica", self.font_size, "bold"),
+            bg=self.button_color, fg="#FFFFFF", activebackground="#D9534F",
+            activeforeground="#FFFFFF", relief="groove", bd=1, padx=6, pady=0,
+            cursor="hand2",
+            command=self.toggle_freeze
+        )
+        self.btn_freeze.pack(side="left", padx=(6, 0))
 
         # ใช้ deque(maxlen=1000) เก็บเวลา แรงดัน และกระแสย้อนหลังสูงสุด 1000 จุด (~100 วินาที ที่ 100ms)
         # โดยตัดค่าเก่าสุดทิ้งอัตโนมัติเมื่อข้อมูลเกิน 1000 จุด (Sliding Window)
@@ -514,13 +544,13 @@ class OperationPage(BasePage):
 
         # ตั้งค่าเส้นกริด สีแกน และขนาดตัวอักษร
         self.ts_ax_v.grid(True, color="#1E3A4C", linestyle="--", linewidth=0.5, alpha=0.7)
-        self.ts_ax_v.set_xlabel("Time (s)", color="#A0C4DF", fontsize=8)
-        self.ts_ax_v.set_ylabel("Voltage (V)", color="#FFCC00", fontsize=8)
-        self.ts_ax_i.set_ylabel("Current (A)", color="#00FFCC", fontsize=8)
+        self.ts_ax_v.set_xlabel("Time (s)", color="#A0C4DF", fontsize=self.font_size)
+        self.ts_ax_v.set_ylabel("Voltage (V)", color="#FFCC00", fontsize=self.font_size)
+        self.ts_ax_i.set_ylabel("Current (A)", color="#00FFCC", fontsize=self.font_size)
 
-        self.ts_ax_v.tick_params(axis="x", colors="#A0C4DF", labelsize=7)
-        self.ts_ax_v.tick_params(axis="y", colors="#FFCC00", labelsize=7)
-        self.ts_ax_i.tick_params(axis="y", colors="#00FFCC", labelsize=7)
+        self.ts_ax_v.tick_params(axis="x", colors="#A0C4DF", labelsize=self.font_size)
+        self.ts_ax_v.tick_params(axis="y", colors="#FFCC00", labelsize=self.font_size)
+        self.ts_ax_i.tick_params(axis="y", colors="#00FFCC", labelsize=self.font_size)
         for spine in self.ts_ax_v.spines.values():
             spine.set_color("#2B4C5E")
         for spine in self.ts_ax_i.spines.values():
@@ -535,7 +565,6 @@ class OperationPage(BasePage):
         self.ts_canvas = FigureCanvasTkAgg(self.ts_fig, master=self.plot_container)
         self.ts_canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
         self.on_plot_signal_change()
-
     def on_plot_signal_change(self, event=None):
         # ซ่อน/แสดง เส้นกราฟและแกน Y ตามค่าที่เลือกจาก Dropdown
         mode = self.plot_signal_var.get() 
@@ -606,36 +635,8 @@ class OperationPage(BasePage):
         self.plot_ctrl_frame = tk.Frame(self.grid_container, bg=self.label_color, bd=1, relief="solid")
         self.plot_ctrl_frame.grid(row=4, column=3, sticky="nsew", padx=2, pady=2)
 
-        top_bar = tk.Frame(self.plot_ctrl_frame, bg=self.label_color)
-        top_bar.pack(side="top", fill="x", padx=2, pady=(2, 1))
-
-        ch_configs = [
-            ("CH1", self.ch1_active, "#FFCC00"),
-            ("CH2", self.ch2_active, "#00FFCC"),
-            ("CH3", self.ch3_active, "#FF66CC"),
-            ("CH4", self.ch4_active, "#66FF66"),
-        ]
-
-        for label, var, color in ch_configs:
-            chk = tk.Checkbutton(
-                top_bar, text=label, variable=var, font=("Helvetica", 8, "bold"),
-                bg=self.label_color, fg=color, selectcolor="#002233",
-                activebackground=self.label_color, activeforeground=color,
-                padx=1, pady=0, bd=0, highlightthickness=0,
-                command=self.on_channel_toggle
-            )
-            chk.pack(side="left", padx=1)
-
-        self.btn_freeze = tk.Button(
-            top_bar, text="❄ Freeze", font=("Helvetica", 7, "bold"),
-            bg=self.button_color, fg="#FFFFFF", activebackground="#D9534F",
-            activeforeground="#FFFFFF", relief="groove", bd=1, padx=4, pady=0,
-            command=self.toggle_freeze
-        )
-        self.btn_freeze.pack(side="right", padx=(2, 1))
-
         knobs_frame = tk.Frame(self.plot_ctrl_frame, bg=self.label_color)
-        knobs_frame.pack(side="top", fill="both", expand=True, padx=2, pady=1)
+        knobs_frame.pack(side="top", fill="both", expand=True, padx=2, pady=2)
         knobs_frame.grid_columnconfigure((0, 1), weight=1)
         knobs_frame.grid_rowconfigure((0, 1), weight=1)
 
@@ -646,10 +647,10 @@ class OperationPage(BasePage):
             inner = tk.Frame(k_box, bg="#002233")
             inner.pack(expand=True)
 
-            lbl_t = tk.Label(inner, text=f"{title}:", font=("Helvetica", 8, "bold"), bg="#002233", fg="#A0C4DF")
+            lbl_t = tk.Label(inner, text=f"{title}:", font=("Helvetica", self.font_size, "bold"), bg="#002233", fg="#A0C4DF")
             lbl_t.pack(side="left", padx=(2, 1))
 
-            lbl_v = tk.Label(inner, textvariable=var, font=("Helvetica", 8, "bold"), bg="#002233", fg="#FFFFFF")
+            lbl_v = tk.Label(inner, textvariable=var, font=("Helvetica", self.font_size, "bold"), bg="#002233", fg="#FFFFFF")
             lbl_v.pack(side="left", padx=(1, 2))
 
             for w in (k_box, inner, lbl_t, lbl_v):
@@ -689,7 +690,7 @@ class OperationPage(BasePage):
         build_knob(knobs_frame, 1, 0, "X POS", self.x_pos_var, scroll_x_pos)
         build_knob(knobs_frame, 1, 1, "Y POS", self.y_pos_var, scroll_y_pos)
         self.apply_plot_settings()
-
+        
     def toggle_freeze(self):
         frozen = not self.is_plot_frozen.get()
         self.is_plot_frozen.set(frozen)
@@ -697,7 +698,7 @@ class OperationPage(BasePage):
             self.btn_freeze.config(text="RESUME", bg="#D9534F")
             print("[PLOT]: Stream Frozen")
         else:
-            self.btn_freeze.config(text="FREEZE", bg=self.button_color)
+            self.btn_freeze.config(text="❄ FREEZE", bg=self.button_color)
             print("[PLOT]: Stream Resumed")
 
     def on_channel_toggle(self):
@@ -788,7 +789,7 @@ class OperationPage(BasePage):
         tk.Label(
             parent,
             text=title_text,
-            font=("Helvetica", 14, "bold"),
+            font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color,
             fg="#FFFFFF"
         ).pack(side="top", pady=(0, 3))
@@ -810,7 +811,7 @@ class OperationPage(BasePage):
             inner_val,
             textvariable=var,
             width=5,
-            font=("Helvetica", 30, "bold"),
+            font=("Helvetica", self.font_size, "bold"),
             justify="right",
             bd=0,
             highlightthickness=0,
@@ -824,7 +825,7 @@ class OperationPage(BasePage):
         unit_lbl = tk.Label(
             inner_val,
             text=unit_text,
-            font=("Helvetica", 28, "bold"),
+            font=("Helvetica", self.font_size, "bold"),
             bg="#262A2E",
             fg="#FFE600"
         )
@@ -841,12 +842,12 @@ class OperationPage(BasePage):
         """Creates a single active, mouse-wheel scrollable parameter row."""
         parent.grid_rowconfigure(row_idx, weight=1)
         tk.Label(
-            parent, text=label_text, font=("Helvetica", 8, "bold"),
+            parent, text=label_text, font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color, fg="#FFFFFF"
         ).grid(row=row_idx, column=0, sticky="w", pady=1)
 
         entry = tk.Entry(
-            parent, textvariable=var, width=7, font=("Helvetica", 9, "bold"),
+            parent, textvariable=var, width=7, font=("Helvetica", self.font_size, "bold"),
             justify="center", bd=1, bg="#FFFFFF", fg="#000000"
         )
         entry.grid(row=row_idx, column=1, padx=3, pady=1)
@@ -854,21 +855,21 @@ class OperationPage(BasePage):
         self._bind_scrollable(entry, var, step=step, min_val=min_v, max_val=max_v)
 
         tk.Label(
-            parent, text=unit_text, font=("Helvetica", 8, "bold"),
+            parent, text=unit_text, font=("Helvetica", self.font_size, "bold"),
             bg=self.label_color, fg="#DCE2E8"
         ).grid(row=row_idx, column=2, sticky="w", pady=1)
         return entry
 
     def _build_step_cell(self, parent, row, col_start, label, var, unit, step=1.0, min_v=0.0, max_v=1000.0):
-        lbl = tk.Label(parent, text=label, font=("Helvetica", 8, "bold"), bg=self.label_color, fg="#FFFFFF")
+        lbl = tk.Label(parent, text=label, font=("Helvetica", self.font_size, "bold"), bg=self.label_color, fg="#FFFFFF")
         lbl.grid(row=row, column=col_start, sticky="w", padx=(2, 1), pady=1)
 
-        entry = tk.Entry(parent, textvariable=var, width=5, font=("Helvetica", 8, "bold"), justify="center", bd=1)
+        entry = tk.Entry(parent, textvariable=var, width=5, font=("Helvetica", self.font_size, "bold"), justify="center", bd=1)
         entry.grid(row=row, column=col_start + 1, padx=1, pady=1)
         entry.bind("<Return>", lambda e: self.apply_parameters())
         self._bind_scrollable(entry, var, step=step, min_val=min_v, max_val=max_v)
 
-        unit_lbl = tk.Label(parent, text=unit, font=("Helvetica", 8, "bold"), bg=self.label_color, fg="#DCE2E8")
+        unit_lbl = tk.Label(parent, text=unit, font=("Helvetica", self.font_size, "bold"), bg=self.label_color, fg="#DCE2E8")
         unit_lbl.grid(row=row, column=col_start + 2, sticky="w", padx=(1, 3), pady=1)
 
     def render_parameter_inputs(self):
@@ -895,7 +896,7 @@ class OperationPage(BasePage):
             tk.Label(
                 inner,
                 text="Active Sequence File:",
-                font=("Helvetica", 9, "bold"),
+                font=("Helvetica", self.font_size, "bold"),
                 bg=self.label_color,
                 fg="#DCE2E8",
             ).pack(pady=(16, 4))
@@ -903,7 +904,7 @@ class OperationPage(BasePage):
             tk.Label(
                 inner,
                 text=file_display,
-                font=("Helvetica", 10, "bold"),
+                font=("Helvetica", self.font_size, "bold"),
                 bg="#002233",
                 fg="#00FFCC",
                 padx=8,
@@ -923,7 +924,7 @@ class OperationPage(BasePage):
             self._build_scroll_row(inner, 1, "AC Freq :", self.set_ac_freq_var, "Hz", step=0.5, min_v=50.0, max_v=60.0)
             tk.Label(
                 inner, text="⚠ Disconnect utility grid in Off-Grid!",
-                font=("Helvetica", 7, "bold"), bg=self.label_color, fg="#FFCC00"
+                font=("Helvetica", self.font_size, "bold"), bg=self.label_color, fg="#FFCC00"
             ).grid(row=2, column=0, columnspan=3, pady=(2, 0))
             return
 
