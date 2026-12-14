@@ -9,6 +9,7 @@ import can
 import re
 from CAN_simulator import CANSimulator 
 from CAN_environment import CANEnvironment
+from PowerController import PowerController
 
 # ============================================================
 # CAN ENVIRONMENT CONFIGURATION
@@ -116,6 +117,8 @@ class ConstantTelemetryWorker:
 		self._fixed_read_interval = 0.1
 		self._cc_enter_ratio = 0.98
 		self._cc_exit_ratio = 0.95
+		# Power regulation controller
+		self.power_controller = PowerController()
 		self.can_simulator = None 
 		self.can_environment = CANEnvironment(
 			mode=CAN_MODE,
@@ -707,58 +710,43 @@ class ConstantTelemetryWorker:
 		print("\n========== RESPONSE DATAFRAME ==========")
 		print(df_response.to_string(index=False))
 			
-	def detect_fixed_cv_regulation(self):
+	def detect_fixed_cv_regulation(
+		self, feedback_valid=False
+	):
 
-		if self.shared_data.get("system_stage") != "Run":
-			self.shared_data["active_regulation_mode"] = "Standby"
-			return
+		data = self.shared_data
+		limits = data.get("limits", {})
 
-		voltage = self.shared_data.get("dc_voltage", 0.0)
-		current = self.shared_data.get("dc_current", 0.0)
-
-		target_voltage = self.shared_data.get("target_voltage", 0.0)
-
-		limits = self.shared_data.get("limits", {})
-		current_limit = limits.get("pos_current_limit", 0.0)
-
-		previous_mode = self.shared_data.get(
-			"active_regulation_mode", "CV"
+		previous_mode = data.get(
+			"active_regulation_mode", "Standby"
 		)
 
-		if current_limit <= 0 or target_voltage <= 0:
-			self.shared_data["active_regulation_mode"] = "Unknown"
-			return
+		new_mode = self.power_controller.detect_regulation(
 
-		voltage_tolerance = max(0.5, target_voltage * 0.01)
+			voltage=data.get("dc_voltage"),
 
-		if previous_mode == "CC":
+			current=data.get("dc_current"),
 
-			if (
-				current < current_limit * self._cc_exit_ratio
-				and abs(voltage - target_voltage) <= voltage_tolerance
-			):
-				new_mode = "CV"
-			else:
-				new_mode = "CC"
+			voltage_ref=data.get("target_voltage"),
 
-		else:
+			current_ref=limits.get("pos_current_limit"),
 
-			if (
-				current >= current_limit * self._cc_enter_ratio
-				and voltage < target_voltage - voltage_tolerance
-			):
-				new_mode = "CC"
+			running=(
+				data.get("system_stage") == "Run"
+				and self._fixed_active
+			),
 
-			elif abs(voltage - target_voltage) <= voltage_tolerance:
-				new_mode = "CV"
+			feedback_valid=feedback_valid
+		)
 
-			else:
-				new_mode = "Unknown"
-
-		self.shared_data["active_regulation_mode"] = new_mode
+		data["active_regulation_mode"] = new_mode
 
 		if previous_mode != new_mode:
-			print(f"[REGULATION]: {previous_mode} -> {new_mode}")
+
+			print(
+				f"[REGULATION]: "
+				f"{previous_mode} -> {new_mode}"
+			)
 
 	def _handle_fixed_source_cc(self, pkg: dict):
 	# Implement logic for Fixed CC Source
@@ -940,11 +928,33 @@ class ConstantTelemetryWorker:
 
 		self._last_fixed_read = now
 
-		df_response = self.send_fixed_dataframe(
-			df_read,
-			require_run=False
-		)
-		self.detect_fixed_cv_regulation()
+		try:
+
+			df_response = self.send_fixed_dataframe(
+				df_read,
+				require_run=False
+			)
+
+			# Check for a successful DC feedback response
+			feedback_valid = any(
+				row.get("Status") == "SUCCESS"
+				and str(
+					row.get("CAN Data", "")
+				).replace(" ", "").upper().startswith("1000000F")
+				for _, row in df_response.iterrows()
+			)
+
+			self.detect_fixed_cv_regulation(
+				feedback_valid=feedback_valid
+			)
+
+		except Exception:
+
+			self.detect_fixed_cv_regulation(
+				feedback_valid=False
+			)
+
+			raise
 
 		print(f"\n===== CONTINUOUS READ ({stage}) =====")
 		print(df_response.to_string(index=False))
@@ -968,7 +978,11 @@ class ConstantTelemetryWorker:
 		self._fixed_active = False
 		self._fixed_signature = None
 		self._last_fixed_read = 0.0
+		self.power_controller.reset()
 
+		self.shared_data[
+			"active_regulation_mode"
+		] = "Standby"
 		print("\n===== END =====")
 		print(df_response.to_string(index=False))
 	

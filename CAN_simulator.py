@@ -26,6 +26,25 @@ class CANSimulator:
         self.output_enabled = False
         self.working_mode = 0
         self.alarm_status = 0
+        # Simulated load
+        self.load_resistance = 100.0
+        self.variable_load = True
+
+        # Dynamic load parameters
+        self.load_variation = 0.5
+        self.load_freq_hz = 0.1
+
+        # Output dynamics
+        self.actual_voltage = 0.0
+        self.actual_current = 0.0
+        self.ramp_rate_v_per_s = 25.0
+
+        # Regulation status
+        self.active_regulation_mode = "Standby"
+
+        # Simulation timing
+        self._sim_start_time = time.monotonic()
+        self._last_sim_time = self._sim_start_time
 
         # Simulated resistive load & dynamic waveform parameters
         self.load_resistance = 100.0
@@ -189,43 +208,87 @@ class CANSimulator:
     def get_dc_output(self):
 
         now = time.monotonic()
-        dt = min(0.5, max(0.0, now - self._last_sim_time))
+
+        dt = min(
+            0.5,
+            max(0.0, now - self._last_sim_time)
+        )
+
         self._last_sim_time = now
 
+        # 1. Output disabled
         if not self.output_enabled:
+
             self.actual_voltage = 0.0
+            self.actual_current = 0.0
+            self.active_regulation_mode = "Standby"
+
             return 0.0, 0.0
 
-        # Calculate maximum voltage allowed by current limit
-        current_limit = max(0.0, self.current_limit)
-        voltage_limit = current_limit * self.load_resistance
+        # 2. Calculate effective load resistance
+        resistance = self.load_resistance
 
-        # Automatic CV/CC regulation
-        effective_target = min(
-            self.target_voltage,
-            voltage_limit
-        )
+        if self.variable_load:
 
-        # Voltage ramp
-        diff = effective_target - self.actual_voltage
-        max_step = self.ramp_rate_v_per_s * dt
+            elapsed = now - self._sim_start_time
 
-        if abs(diff) <= max_step:
-            self.actual_voltage = effective_target
-        else:
-            self.actual_voltage += (
-                max_step if diff > 0 else -max_step
+            resistance *= (
+                1.0 + self.load_variation *
+                math.sin(
+                    2.0 * math.pi *
+                    self.load_freq_hz * elapsed
+                )
             )
 
-        # Enforce current limit immediately
-        self.actual_voltage = max(
-            0.0,
-            min(self.actual_voltage, voltage_limit)
+        resistance = max(0.1, resistance)
+
+        # 3. Get commanded voltage and current limit
+        v_ref = max(0.0, self.target_voltage)
+        i_lim = max(0.0, self.current_limit)
+
+        # 4. Calculate CV and CC operating points
+        v_cv = v_ref
+        v_cc = i_lim * resistance
+
+        # 5. Select active regulation mode
+        if v_cv <= v_cc:
+
+            v_target = v_cv
+            self.active_regulation_mode = "CV"
+
+        else:
+
+            v_target = v_cc
+            self.active_regulation_mode = "CC"
+
+        # 6. Simulate voltage ramp
+        error = v_target - self.actual_voltage
+
+        max_step = self.ramp_rate_v_per_s * dt
+
+        voltage_step = max(
+            -max_step,
+            min(error, max_step)
         )
 
-        current = self.actual_voltage / self.load_resistance
+        self.actual_voltage += voltage_step
 
-        return self.actual_voltage, current
+        # Ideal instantaneous current-limit override
+        self.actual_voltage = max(
+            0.0,
+            min(
+                self.actual_voltage,
+                v_ref,
+                v_cc
+            )
+        )
+
+        # 7. Calculate actual current using Ohm's law
+        self.actual_current = (
+            self.actual_voltage / resistance
+        )
+
+        return self.actual_voltage, self.actual_current
 
     def send_response(self, register, response_data, status=0xF0):
 
