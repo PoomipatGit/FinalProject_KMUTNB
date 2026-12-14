@@ -16,7 +16,8 @@ class OperationPage(BasePage):
     label_color = "#145374"      # Dark teal/blue
     button_color = "#00334e"
     accent_color = "#5588a3"
-    font_size = 14
+    font_size = 16
+    display_font_size = 72
     # Supported mode hierarchy
 # Supported mode hierarchy per Power Mode
     MODE_HIERARCHY = {
@@ -427,7 +428,7 @@ class OperationPage(BasePage):
             ).grid(row=row, column=col_start, sticky="w", padx=(1, 1), pady=1)
 
             ent = tk.Entry(
-                limits_form, textvariable=var, width=4, font=("Helvetica", self.font_size, "bold"),
+                limits_form, textvariable=var, width=6, font=("Helvetica", self.font_size, "bold"),
                 justify="center", bd=1
             )
             ent.grid(row=row, column=col_start + 1, padx=1, pady=1)
@@ -440,14 +441,14 @@ class OperationPage(BasePage):
         for r in range(5):
             limits_form.grid_rowconfigure(r, weight=1)
 
-        make_cell(0, 0, "+V Lim:", self.lim_max_volt_var, "V")
-        make_cell(0, 3, "-V Lim:", self.lim_min_volt_var, "V")
-        make_cell(1, 0, "+I Lim:", self.lim_src_curr_var, "A")
-        make_cell(1, 3, "-I Lim:", self.lim_snk_curr_var, "A")
-        make_cell(2, 0, "+P Lim:", self.lim_src_pwr_var, "W")
-        make_cell(2, 3, "-P Lim:", self.lim_snk_pwr_var, "W")
-        make_cell(3, 0, "Max Temp:", self.lim_max_temp_var, "°C")
-        make_cell(4, 0, "Max Engy:", self.lim_max_energy_var, "Wh")
+        make_cell(0, 0, "+V Lim:", self.lim_max_volt_var, " V")
+        make_cell(0, 3, "-V Lim:", self.lim_min_volt_var, " V")
+        make_cell(1, 0, "+I Lim:", self.lim_src_curr_var, " A")
+        make_cell(1, 3, "-I Lim:", self.lim_snk_curr_var, " A")
+        make_cell(2, 0, "+P Lim:", self.lim_src_pwr_var, " W")
+        make_cell(2, 3, "-P Lim:", self.lim_snk_pwr_var, " W")
+        make_cell(3, 0, "Max Temp:", self.lim_max_temp_var, " °C")
+        make_cell(4, 0, "Max Engy:", self.lim_max_energy_var, " Wh")
 
         self.btn_update_limits = tk.Button(
             limits_form,
@@ -811,7 +812,7 @@ class OperationPage(BasePage):
             inner_val,
             textvariable=var,
             width=5,
-            font=("Helvetica", self.font_size, "bold"),
+            font=("Helvetica", self.display_font_size, "bold"),
             justify="right",
             bd=0,
             highlightthickness=0,
@@ -825,7 +826,7 @@ class OperationPage(BasePage):
         unit_lbl = tk.Label(
             inner_val,
             text=unit_text,
-            font=("Helvetica", self.font_size, "bold"),
+            font=("Helvetica", self.display_font_size, "bold"),
             bg="#262A2E",
             fg="#FFE600"
         )
