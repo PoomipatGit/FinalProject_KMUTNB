@@ -39,7 +39,8 @@ class OperationPage(BasePage):
     }
 
     AUTO_SEQUENCE_FILES = {
-        ("Source", "Fixed"): "Fixed_src_CV.csv",
+        ("Source", "Fixed", "CV"): "Fixed_src_CV.csv",
+        ("Source", "Fixed", "CC"): "Fixed_src_CC.csv",
         ("Source", "Step"): "Step_src.csv",
         ("Sink (On-Grid)", "Fixed"): "Fixed_snk.csv",
         ("Sink (On-Grid)", "Step"): "Step_snk.csv",
@@ -985,6 +986,7 @@ class OperationPage(BasePage):
 
     def on_direction_change(self, event=None):
         """Handles switching between Source, Sink (On-Grid), Sink (Off-Grid), and Seamless."""
+        self.force_standby()
         direction = self.operation_dir_var.get()
         print(f"[POWER MODE EVENT]: Switched to -> {direction}")
 
@@ -1078,6 +1080,7 @@ class OperationPage(BasePage):
         self.apply_parameters()
 
     def on_category_change(self, event=None):
+        self.force_standby()
         category = self.category_var.get()
         available_sub_modes = self.MODE_HIERARCHY.get(category, ["CV"])
 
@@ -1101,6 +1104,11 @@ class OperationPage(BasePage):
             self.open_sequence_config()
 
     def on_sub_mode_change(self, event=None):
+        self.force_standby()
+        self.update_mode_sequence(
+            self.category_var.get()
+        )
+
         self.render_parameter_inputs()
         self.sync_mode_state()
         self.apply_parameters()
@@ -1170,8 +1178,20 @@ class OperationPage(BasePage):
 
             print(f"[BATTERY MODEL SELECTED]: {chosen_file}")
             self.send_battery_sim_mode()
+    def force_standby(self):
 
-    # =========================================================================
+        self.system_stage_var.set("Standby")
+
+        if (
+            hasattr(self, "controller")
+            and self.controller
+            and hasattr(self.controller, "shared_data")
+        ):
+            self.controller.shared_data.update({
+                "system_stage": "Standby",
+                "is_running": False
+            })
+        # =========================================================================
     # Limit Management (Manual UPDATE & Direction-Aware Loading)
     # =========================================================================
 
@@ -1267,10 +1287,33 @@ class OperationPage(BasePage):
             self.active_sequence_path = active_path
             print(f"[MODE LIST]: Using active sequence -> '{self.active_sequence_path}'")
         else:
-            filename = self.AUTO_SEQUENCE_FILES.get((direction, category), "")
+            sub = self.sub_mode_var.get()
+
+            if direction == "Source" and category == "Fixed":
+
+                filename = self.AUTO_SEQUENCE_FILES.get(
+                    (direction, category, sub), ""
+                )
+
+            else:
+
+                filename = self.AUTO_SEQUENCE_FILES.get(
+                    (direction, category), ""
+                )
+
             if filename:
-                self.active_sequence_path = str(Filemanager.get_required_path(filename))
-            print(f"[MODE {direction.upper()} / {category.upper()}]: Assigned sequence -> '{self.active_sequence_path}'")
+                self.active_sequence_path = str(
+                    Filemanager.get_required_path(filename)
+                )
+            else:
+                self.active_sequence_path = ""
+
+            print(
+                f"[MODE {direction.upper()} / "
+                f"{category.upper()} / {sub}]: "
+                f"Assigned sequence -> "
+                f"'{self.active_sequence_path}'"
+            )
 
 
     def set_active_sequence_file(self, csv_file_path: str):
@@ -1366,9 +1409,9 @@ class OperationPage(BasePage):
                 print(f"[INPUT ERROR]: Invalid numerical input: {e}")
 
     def update_operation_indicators(self, data):
-
         stage = data.get("system_stage", "Standby")
-
+        if (stage == "Standby"and self.system_stage_var.get() != "Standby"):
+            self.system_stage_var.set("Standby")
         regulation = data.get(
             "active_regulation_mode", "Unknown"
         )

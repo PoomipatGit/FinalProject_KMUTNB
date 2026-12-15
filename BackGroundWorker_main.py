@@ -1,4 +1,5 @@
 import queue
+from statistics import mode
 import threading
 import time
 import json 
@@ -87,7 +88,10 @@ VALUE_CONFIG = {
 				"DCV": {
 					"package_key": "target_voltage",
 				},
-
+				"DCV_lim": {
+					"package_key": lambda pkg:
+						pkg["limits"]["pos_voltage_limit"],
+				},
 				"DCA": {
 					"package_key": "target_current",
 				},
@@ -113,6 +117,7 @@ class ConstantTelemetryWorker:
 		self._fixed_cont_df = None
 		self._fixed_end_df = None
 		self._fixed_active = False
+		self._fixed_active_mode = None
 		self._last_fixed_read = 0.0
 		self._fixed_read_interval = 0.1
 		self._cc_enter_ratio = 0.98
@@ -422,33 +427,44 @@ class ConstantTelemetryWorker:
 				self.shared_data["dc_power"] = round(48.05 * 5.21, 2)
 				self.shared_data["can_status"] = "Connected"
 				"""
-				fixed_cv_selected = (
+				selected_mode = filtered_package.get("control_sub_mode")
+				stage = filtered_package.get("system_stage")
+
+				fixed_source_selected = (
 					filtered_package.get("Operation_page") == "OperationPage"
 					and filtered_package.get("mode") == "Fixed"
 					and filtered_package.get("operation_direction") == "Source"
-					and filtered_package.get("control_sub_mode") == "CV"
+					and selected_mode in ("CV", "CC")
 				)
 
-				# Stop active operation when leaving Run or Fixed Source CV
+				# Detect a change of control mode
+				mode_changed = (
+					self._fixed_active
+					and selected_mode != self._fixed_active_mode
+				)
+
+				# Stop output when leaving the active operation
 				if self._fixed_active and (
-					filtered_package.get("system_stage") != "Run"
-					or not fixed_cv_selected
+					stage != "Run"
+					or not fixed_source_selected
+					or mode_changed
 				):
+
+					# Require a new Run request before restarting
+					self.shared_data["system_stage"] = "Standby"
+					self.shared_data["is_running"] = False
+
 					self.stop_fixed_mode()
-				fixed_cv_selected = (
+
+					# Prevent dispatching the old Run package
+					filtered_package["system_stage"] = "Standby"
+					filtered_package["is_running"] = False
+
+				# Dispatch operation
+				if (
 					filtered_package.get("Operation_page") == "OperationPage"
-					and filtered_package.get("mode") == "Fixed"
-					and filtered_package.get("operation_direction") == "Source"
-					and filtered_package.get("control_sub_mode") == "CV"
-				)
-
-				# Stop active operation when leaving Run or Fixed Source CV
-				if self._fixed_active and (
-					filtered_package.get("system_stage") != "Run"
-					or not fixed_cv_selected
+					and not self.shared_data.get("fault_latched", False)
 				):
-					self.stop_fixed_mode()
-				if filtered_package["Operation_page"] == "OperationPage":
 					self.operation_mode(filtered_package)
 
 				#print(f"Running {t_start:.2f} seconds, Current Telemetry: Voltage={self.shared_data['dc_voltage']}, Current={self.shared_data['dc_current']}, Power={self.shared_data['dc_power']}")
@@ -481,6 +497,13 @@ class ConstantTelemetryWorker:
 			print(f"[WARNING]: Unsupported operation combination -> {key}")
 
 	def _handle_fixed_source_cv(self, pkg: dict):
+		self._handle_fixed_source(pkg, "CV")
+
+
+	def _handle_fixed_source_cc(self, pkg: dict):
+		self._handle_fixed_source(pkg, "CC")
+
+	def _handle_fixed_source(self, pkg: dict, mode: str):
 		# Implement logic for Fixed CV Source
 		#check all active field if i have all required field or not
 		#check file first if the sequence file is correct or not, if not reassign the correct one
@@ -493,9 +516,34 @@ class ConstantTelemetryWorker:
 
 		#call
 			#actual can command
+		limits = pkg.get("limits") or {}
+
+		if mode == "CV":
+
+			voltage_ref = pkg.get("target_voltage")
+			current_ref = limits.get("pos_current_limit")
+
+			voltage_type = "DCV"
+			current_type = "DCA_lim"
+
+		elif mode == "CC":
+
+			voltage_ref = limits.get("pos_voltage_limit")
+			current_ref = pkg.get("target_current")
+
+			voltage_type = "DCV_lim"
+			current_type = "DCA"
+
+		else:
+			raise ValueError(f"Unsupported Fixed Source mode: {mode}")
+
 		base_dir = os.path.dirname(os.path.abspath(__file__))
-		expected_file = "Fixed_src_CV.csv"
-		expected_path = os.path.join(base_dir, "Required", expected_file)
+
+		expected_file = f"Fixed_src_{mode}.csv"
+
+		expected_path = os.path.join(
+			base_dir, "Required", expected_file
+		)
 
 		seq_path = pkg.get("active_sequence_csv", "")
 		if os.path.basename(str(seq_path)) != expected_file:
@@ -520,22 +568,15 @@ class ConstantTelemetryWorker:
 			return
 		signature = (
 			seq_path,
-			pkg.get("target_voltage"),
-			pkg.get("limits", {}).get("pos_current_limit"),
+			voltage_ref,
+			current_ref,
 			pkg.get("system_stage")
 		)
+
 
 		if signature == self._fixed_signature:
 			self.fixed_continuous_reader()
 			return
-
-		# Read original CSV
-		signature = (
-			seq_path,
-			pkg.get("target_voltage"),
-			pkg.get("limits", {}).get("pos_current_limit"),
-			pkg.get("system_stage")
-		)
 
 		if signature == self._fixed_signature:
 			self.fixed_continuous_reader()
@@ -619,7 +660,7 @@ class ConstantTelemetryWorker:
 		# First startup
 		if not self._fixed_active:
 
-			print("[FIXED CV]: Starting output")
+			print(f"[FIXED {mode}]: Starting output")
 
 			self._fixed_end_df = df_end.copy()
 
@@ -632,6 +673,7 @@ class ConstantTelemetryWorker:
 				raise
 
 			self._fixed_active = True
+			self._fixed_active_mode = mode
 
 		# Update setpoints while running
 		# Update setpoints while running
@@ -651,14 +693,11 @@ class ConstantTelemetryWorker:
 
 			changed_values = []
 
-			if pkg.get("target_voltage") != old_voltage:
-				changed_values.append("DCV")
+			if voltage_ref != old_voltage:
+				changed_values.append(voltage_type)
 
-			if (
-				pkg.get("limits", {}).get("pos_current_limit")
-				!= old_current
-			):
-				changed_values.append("DCA_lim")
+			if current_ref != old_current:
+				changed_values.append(current_type)
 
 			if not changed_values:
 				self.fixed_continuous_reader()
@@ -697,7 +736,7 @@ class ConstantTelemetryWorker:
 				)
 
 			# Send only AFTER all commands are validated
-			print(f"[FIXED CV]: Updating {changed_values}")
+			print(f"[FIXED {mode}]: Updating {changed_values}")
 
 			df_response = self.send_fixed_dataframe(df_update)
 
@@ -710,16 +749,23 @@ class ConstantTelemetryWorker:
 		print("\n========== RESPONSE DATAFRAME ==========")
 		print(df_response.to_string(index=False))
 			
-	def detect_fixed_cv_regulation(
-		self, feedback_valid=False
-	):
+	def detect_fixed_regulation(self, feedback_valid=False):
 
 		data = self.shared_data
-		limits = data.get("limits", {})
 
 		previous_mode = data.get(
 			"active_regulation_mode", "Standby"
 		)
+
+		voltage_ref = None
+		current_ref = None
+
+		# Retrieve previously applied references
+		if self._fixed_signature is not None:
+
+			_, voltage_ref, current_ref, _ = (
+				self._fixed_signature
+			)
 
 		new_mode = self.power_controller.detect_regulation(
 
@@ -727,9 +773,9 @@ class ConstantTelemetryWorker:
 
 			current=data.get("dc_current"),
 
-			voltage_ref=data.get("target_voltage"),
+			voltage_ref=voltage_ref,
 
-			current_ref=limits.get("pos_current_limit"),
+			current_ref=current_ref,
 
 			running=(
 				data.get("system_stage") == "Run"
@@ -748,9 +794,6 @@ class ConstantTelemetryWorker:
 				f"{previous_mode} -> {new_mode}"
 			)
 
-	def _handle_fixed_source_cc(self, pkg: dict):
-	# Implement logic for Fixed CC Source
-		pass
 
 	def send_fixed_dataframe(self, df: pd.DataFrame,timeout=0.1,require_run=True) -> pd.DataFrame:
 
@@ -944,16 +987,15 @@ class ConstantTelemetryWorker:
 				for _, row in df_response.iterrows()
 			)
 
-			self.detect_fixed_cv_regulation(
+			self.detect_fixed_regulation(
 				feedback_valid=feedback_valid
 			)
 
 		except Exception:
 
-			self.detect_fixed_cv_regulation(
+			self.detect_fixed_regulation(
 				feedback_valid=False
 			)
-
 			raise
 
 		print(f"\n===== CONTINUOUS READ ({stage}) =====")
@@ -976,6 +1018,7 @@ class ConstantTelemetryWorker:
 
 		# Reset execution state after successful shutdown
 		self._fixed_active = False
+		self._fixed_active_mode = None
 		self._fixed_signature = None
 		self._last_fixed_read = 0.0
 		self.power_controller.reset()
@@ -1001,6 +1044,7 @@ class ConstantTelemetryWorker:
 			)
 
 		self._fixed_active = False
+		self._fixed_active_mode = None
 		self._fixed_signature = None
 		self._last_fixed_read = 0.0
 

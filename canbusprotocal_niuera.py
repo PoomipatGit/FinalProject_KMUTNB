@@ -819,7 +819,8 @@ class CanbusProtocol:
         encoders = {
             "DCV": self.encode_voltage_to_can_bytes,
             "DCA": self.encode_current_to_can_bytes,
-            "DCA_lim": self.encode_current_to_can_bytes
+            "DCA_lim": self.encode_current_to_can_bytes,
+            "DCV_lim": self.encode_voltage_to_can_bytes,
         }
 
         if value_type not in encoders:
@@ -866,6 +867,7 @@ class CanbusProtocol:
             "DCV": 0x0077,
             "DCA": 0x0079,
             "DCA_lim": 0x0079,
+            "DCV_lim": 0x0077,
         }
 
         if value_type not in allowed_registers:
