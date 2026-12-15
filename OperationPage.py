@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog
 
 from matplotlib.figure import Figure
-from matplotlib.ticker import MaxNLocator, MultipleLocator
+from matplotlib.ticker import MultipleLocator
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from basePage import BasePage
 import Filemanager
@@ -16,8 +16,39 @@ class OperationPage(BasePage):
     label_color = "#145374"      # Dark teal/blue
     button_color = "#00334e"
     accent_color = "#5588a3"
-    font_size = 16
+    font_size = 14
+    limit_font_size = 12
+    scope_font_size = 10
     display_font_size = 72
+
+    # Measurement modes for CH1-CH4 (add new signals here, not in MODE_HIERARCHY).
+    # Dictionary key = dropdown label; data_key = key in controller.shared_data.
+    DEFAULT_PLOT_DIV_STEPS = (0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0)
+    PLOT_MEASUREMENT_MODES = {
+        "Voltage (V)": {
+            "data_key": "dc_voltage",
+            "unit": "V",
+            "div_steps": DEFAULT_PLOT_DIV_STEPS,
+            "default_div": 10.0,
+            "axis_side": "left",
+        },
+        "Current (A)": {
+            "data_key": "dc_current",
+            "unit": "A",
+            "div_steps": DEFAULT_PLOT_DIV_STEPS,
+            "default_div": 1.0,
+            "axis_side": "right",
+        },
+        "Power (W)": {
+                    "data_key": "dc_power",
+                    "unit": "W",
+                    "div_steps":[100, 200, 500, 1000, 2000, 5000, 10000],
+                    "default_div": 100.0,
+                    "axis_side": "right",
+                }
+        # Future modes: add entries here; keep the original zero fallback.
+    }
+
     # Supported mode hierarchy
 # Supported mode hierarchy per Power Mode
     MODE_HIERARCHY = {
@@ -109,7 +140,6 @@ class OperationPage(BasePage):
 
         # Plot Control Variables
         self.time_div_var = tk.StringVar(value="1.0 s")
-        self.volt_div_var = tk.StringVar(value="10.0 V")
         self.x_pos_var = tk.StringVar(value="0.0")
         self.y_pos_var = tk.StringVar(value="0.0")
         self.is_plot_frozen = tk.BooleanVar(value=False)
@@ -118,6 +148,18 @@ class OperationPage(BasePage):
         self.ch2_active = tk.BooleanVar(value=True)
         self.ch3_active = tk.BooleanVar(value=False)
         self.ch4_active = tk.BooleanVar(value=False)
+
+        # Signal selection for each checked plot channel (default reproduces V + A display)
+        self.channel_active_vars = {
+            "CH1": self.ch1_active, "CH2": self.ch2_active,
+            "CH3": self.ch3_active, "CH4": self.ch4_active,
+        }
+        self.channel_signal_vars = {
+            "CH1": tk.StringVar(value="Voltage (V)"),
+            "CH2": tk.StringVar(value="Current (A)"),
+            "CH3": tk.StringVar(value="Voltage (V)"),
+            "CH4": tk.StringVar(value="Current (A)"),
+        }
 
         # Build Main UI Structure (Modified GUI Layout)
         self.setup_main_containers()
@@ -423,18 +465,18 @@ class OperationPage(BasePage):
 
         def make_cell(row, col_start, label, var, unit):
             tk.Label(
-                limits_form, text=label, font=("Helvetica", self.font_size, "bold"),
+                limits_form, text=label, font=("Helvetica", self.limit_font_size, "bold"),
                 bg=self.label_color, fg="#FFFFFF"
             ).grid(row=row, column=col_start, sticky="w", padx=(1, 1), pady=1)
 
             ent = tk.Entry(
-                limits_form, textvariable=var, width=6, font=("Helvetica", self.font_size, "bold"),
+                limits_form, textvariable=var, width=6, font=("Helvetica", self.limit_font_size, "bold"),
                 justify="center", bd=1
             )
             ent.grid(row=row, column=col_start + 1, padx=1, pady=1)
 
             tk.Label(
-                limits_form, text=unit, font=("Helvetica", self.font_size, "bold"),
+                limits_form, text=unit, font=("Helvetica", self.limit_font_size, "bold"),
                 bg=self.label_color, fg="#FFFFFF"
             ).grid(row=row, column=col_start + 2, sticky="w", padx=(1, 3), pady=1)
 
@@ -477,29 +519,11 @@ class OperationPage(BasePage):
         self.plot_container = tk.Frame(self.grid_container, bg="#000000", bd=1, relief="solid")
         self.plot_container.grid(row=2, column=0, rowspan=3, columnspan=3, sticky="nsew", padx=2, pady=2)
 
-        # แถบด้านบนสำหรับวาง Dropdown เลือกแสดงผล (ซ้าย) และ CH1-CH4 + Freeze (ขวา)
+        # แถบด้านบน: Checkbutton ของแต่ละ CH จะแสดง Dropdown เลือก Voltage / Current
         plot_header = tk.Frame(self.plot_container, bg="#0B1A24")
         plot_header.pack(side="top", fill="x", padx=2, pady=(2, 0))
 
-        tk.Label(
-            plot_header, text="Display:", font=("Helvetica", self.font_size, "bold"),
-            bg="#0B1A24", fg="#A0C4DF"
-        ).pack(side="left", padx=(6, 4), pady=2)
-
-        self.plot_signal_var = tk.StringVar(value="Both (V & A)")
-        self.plot_signal_combo = ttk.Combobox(
-            plot_header,
-            textvariable=self.plot_signal_var,
-            values=["Both (V & A)", "Voltage (V)", "Current (A)"],
-            state="readonly",
-            width=14,
-            font=("Helvetica", self.font_size, "bold")
-        )
-        self.plot_signal_combo.pack(side="left", pady=2)
-        # ผูกอีเวนต์เมื่อเปลี่ยนค่าใน Dropdown ให้สลับเส้นกราฟทันที
-        self.plot_signal_combo.bind("<<ComboboxSelected>>", self.on_plot_signal_change)
-
-        # ย้าย CH1-CH4 และปุ่ม Freeze มาชิดขวาบนแถบเดียวกับ Display
+        # CH1-CH4 พร้อม Dropdown เฉพาะช่องที่ติ๊ก และปุ่ม Freeze
         right_ctrl_bar = tk.Frame(plot_header, bg="#0B1A24")
         right_ctrl_bar.pack(side="right", padx=(4, 6), pady=2)
 
@@ -510,15 +534,30 @@ class OperationPage(BasePage):
             ("CH4", self.ch4_active, "#66FF66"),
         ]
 
+        self.channel_dropdowns = {}
         for label, var, color in ch_configs:
+            channel_box = tk.Frame(right_ctrl_bar, bg="#0B1A24")
+            channel_box.pack(side="left", padx=2)
+
             chk = tk.Checkbutton(
-                right_ctrl_bar, text=label, variable=var, font=("Helvetica", self.font_size, "bold"),
+                channel_box, text=label, variable=var, font=("Helvetica", self.font_size, "bold"),
                 bg="#0B1A24", fg=color, selectcolor="#002233",
                 activebackground="#0B1A24", activeforeground=color,
                 padx=2, pady=0, bd=0, highlightthickness=0,
                 command=self.on_channel_toggle
             )
-            chk.pack(side="left", padx=2)
+            chk.pack(side="left")
+
+            combo = ttk.Combobox(
+                channel_box, textvariable=self.channel_signal_vars[label],
+                values=list(self.PLOT_MEASUREMENT_MODES),
+                state="readonly", width=11,
+                font=("Helvetica", self.scope_font_size, "bold")
+            )
+            combo.bind("<<ComboboxSelected>>", self.on_plot_signal_change)
+            self.channel_dropdowns[label] = combo
+            if var.get():
+                combo.pack(side="left", padx=(1, 2))
 
         self.btn_freeze = tk.Button(
             right_ctrl_bar, text="❄ Freeze", font=("Helvetica", self.font_size, "bold"),
@@ -529,37 +568,50 @@ class OperationPage(BasePage):
         )
         self.btn_freeze.pack(side="left", padx=(6, 0))
 
-        # ใช้ deque(maxlen=1000) เก็บเวลา แรงดัน และกระแสย้อนหลังสูงสุด 1000 จุด (~100 วินาที ที่ 100ms)
+        # ใช้ deque(maxlen=1000) เก็บเวลาและข้อมูลของทุก Measurement Mode (~100 วินาที ที่ 100ms)
         # โดยตัดค่าเก่าสุดทิ้งอัตโนมัติเมื่อข้อมูลเกิน 1000 จุด (Sliding Window)
         self.plot_has_started = False
         self.plot_start_time = None
         self.plot_time_buf = deque(maxlen=1000)
-        self.plot_volt_buf = deque(maxlen=1000)
-        self.plot_curr_buf = deque(maxlen=1000)
+        self.plot_signal_buffers = {
+            mode: deque(maxlen=1000) for mode in self.PLOT_MEASUREMENT_MODES
+        }
+        self.plot_volt_buf = self.plot_signal_buffers["Voltage (V)"]
+        self.plot_curr_buf = self.plot_signal_buffers["Current (A)"]
 
-        # สร้าง Figure และกราฟแบบ 2 แกนตั้ง (twinx) แยกสเกลซ้าย=Voltage (V), ขวา=Current (A)
+        # แกนหลักสำหรับเวลาและกริด 8 ช่อง; แกน Y แยกอิสระสำหรับ CH1-CH4
         self.ts_fig = Figure(figsize=(6.2, 2.8), dpi=100, facecolor="#000000")
         self.ts_ax_v = self.ts_fig.add_subplot(111)
         self.ts_ax_v.set_facecolor("#0A0F14")
-        self.ts_ax_i = self.ts_ax_v.twinx()
-
-        # ตั้งค่าเส้นกริด สีแกน และขนาดตัวอักษร
+        self.ts_ax_v.set_ylim(0, 8)
+        self.ts_ax_v.yaxis.set_major_locator(MultipleLocator(1))
         self.ts_ax_v.grid(True, color="#1E3A4C", linestyle="--", linewidth=0.5, alpha=0.7)
         self.ts_ax_v.set_xlabel("Time (s)", color="#A0C4DF", fontsize=self.font_size)
-        self.ts_ax_v.set_ylabel("Voltage (V)", color="#FFCC00", fontsize=self.font_size)
-        self.ts_ax_i.set_ylabel("Current (A)", color="#00FFCC", fontsize=self.font_size)
-
         self.ts_ax_v.tick_params(axis="x", colors="#A0C4DF", labelsize=self.font_size)
-        self.ts_ax_v.tick_params(axis="y", colors="#FFCC00", labelsize=self.font_size)
-        self.ts_ax_i.tick_params(axis="y", colors="#00FFCC", labelsize=self.font_size)
+        self.ts_ax_v.tick_params(axis="y", left=False, right=False, labelleft=False, labelright=False)
         for spine in self.ts_ax_v.spines.values():
             spine.set_color("#2B4C5E")
-        for spine in self.ts_ax_i.spines.values():
-            spine.set_color("#2B4C5E")
 
-        # สร้างเส้นกราฟเปล่าไว้รออัปเดตข้อมูล (สีเหลือง=Volt, สีฟ้า=Amp)
-        (self.line_volt,) = self.ts_ax_v.plot([], [], color="#FFCC00", linewidth=1.6, label="Voltage (V)")
-        (self.line_curr,) = self.ts_ax_i.plot([], [], color="#00FFCC", linewidth=1.6, label="Current (A)")
+        # แต่ละ CH มีแกน Y ของตัวเอง แม้เลือกสัญญาณชนิดเดียวกัน
+        self.channel_axes = {}
+        self.channel_lines = {}
+        self.channel_colors = {}
+        for label, _, color in ch_configs:
+            ax = self.ts_ax_v.twinx()
+            ax.patch.set_visible(False)
+            ax.grid(False)
+            ax.tick_params(axis="y", colors=color, labelsize=self.scope_font_size)
+            for spine in ax.spines.values():
+                spine.set_visible(False)
+            self.channel_axes[label] = ax
+            self.channel_colors[label] = color
+
+            line_style = "-" #if label in ("CH1", "CH2") else "-" if label == "CH3" else ":"
+            self.channel_lines[label] = {}
+            for mode in self.PLOT_MEASUREMENT_MODES:
+                (line,) = ax.plot([], [], color=color, linestyle=line_style,
+                                linewidth=1.6, label=f"{label} {mode}")
+                self.channel_lines[label][mode] = line
 
         # ฝังกราฟ Matplotlib ลงใน Tkinter Frame
         self.ts_fig.subplots_adjust(left=0.07, right=0.93, top=0.95, bottom=0.14)
@@ -567,32 +619,44 @@ class OperationPage(BasePage):
         self.ts_canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
         self.on_plot_signal_change()
     def on_plot_signal_change(self, event=None):
-        # ซ่อน/แสดง เส้นกราฟและแกน Y ตามค่าที่เลือกจาก Dropdown
-        mode = self.plot_signal_var.get() 
-        if hasattr(self, "y_div_lbl"): # กัน Error กรณีถูกเรียกก่อน setup_plot_controls() สร้าง y_div_lbl
-            if mode == "Current (A)":
-                self.y_div_lbl.config(text="A/DIV:")
-                self.volt_div_var.set(f"{self.v_div_steps[self.v_idx]} A")
-            else:
-                self.y_div_lbl.config(text="V/DIV:")
-                self.volt_div_var.set(f"{self.v_div_steps[self.v_idx]} V")
-        show_v = mode in ("Both (V & A)", "Voltage (V)")
-        show_i = mode in ("Both (V & A)", "Current (A)")
+        # แสดงเฉพาะเส้นของ CH ที่เปิด และอัปเดตหน่วยของ Vertical Scale
+        active_left = []
+        active_right = []
+        for label, var in self.channel_active_vars.items():
+            selected = self.channel_signal_vars[label].get()
+            for signal, line in self.channel_lines[label].items():
+                line.set_visible(var.get() and selected == signal)
+            if var.get():
+                preferred_side = self.PLOT_MEASUREMENT_MODES[selected].get("axis_side", "right")
+                (active_left if preferred_side == "left" else active_right).append(label)
 
-        self.line_volt.set_visible(show_v)
-        self.line_curr.set_visible(show_i)
-        self.ts_ax_v.yaxis.set_visible(show_v)
-        self.ts_ax_i.yaxis.set_visible(show_i)
+        # คงแกนตัวเลขซ้าย/ขวาไว้สูงสุด 2 แกน ตาม axis_side ของแต่ละ Mode
+        left = active_left[0] if active_left else (active_right[1] if len(active_right) > 1 else None)
+        right = active_right[0] if active_right else (active_left[1] if len(active_left) > 1 else None)
+        for label, ax in self.channel_axes.items():
+            side = "left" if label == left else "right" if label == right else None
+            ax.yaxis.set_visible(side is not None)
+            if side:
+                ax.yaxis.set_ticks_position(side)
+                ax.yaxis.set_label_position(side)
+                signal = self.channel_signal_vars[label].get()
+                ax.set_ylabel(f"{label} {signal}", color=self.channel_colors[label],
+                            fontsize=self.scope_font_size)
 
-        # คงเส้นกริดประแนวนอนไว้เสมอ แม้ตอนซ่อนแกน Voltage (โหมด Current (A))
-        if show_v:
-            self.ts_ax_v.grid(True, axis="both", color="#1E3A4C", linestyle="--", linewidth=0.5, alpha=0.7)
-            self.ts_ax_i.grid(False)
-        else:
-            self.ts_ax_v.grid(True, axis="x", color="#1E3A4C", linestyle="--", linewidth=0.5, alpha=0.7)
-            self.ts_ax_i.grid(True, axis="y", color="#1E3A4C", linestyle="--", linewidth=0.5, alpha=0.7)
+        if hasattr(self, "channel_div_vars"):
+            for label in self.channel_div_vars:
+                self.update_channel_div_label(label)
 
         self.apply_plot_settings()
+
+    def update_channel_div_label(self, label):
+        signal = self.channel_signal_vars[label].get()
+        config = self.PLOT_MEASUREMENT_MODES[signal]
+        unit = config["unit"]
+        value = config["div_steps"][self.channel_div_idx[label][signal]]
+        self.channel_div_vars[label].set(f"{value:g}\n{unit}/div")
+        self.channel_div_entry_vars[label].set(f"{value:g}")
+        self.channel_div_unit_vars[label].set(f"{unit}/div")
 
     def update_time_series_plot(self):
         data = {}
@@ -608,25 +672,28 @@ class OperationPage(BasePage):
                 self.after(self.plot_interval_ms , self.update_time_series_plot)
                 return
 
-        # เช็ก self.is_plot_frozen.get() ถ้าไม่ได้กด Freeze จะดึง dc_voltage และ dc_current ล่าสุด
-        # จาก shared_data มาต่อท้ายใน deque แล้ววาดกราฟใหม่ (ทำงานทั้งตอน Run และหลัง Run ที่กลับมา Standby)
+        # อ่านทุก Measurement Mode จาก shared_data เมื่อไม่ได้ Freeze
         if not self.is_plot_frozen.get():
-            # อ่านเวลาปัจจุบัน (วินาที) และค่า V, A ล่าสุด
             t_now = round(time.monotonic() - self.plot_start_time, 2)
-            v_val = float(data.get("dc_voltage", 0.0) or 0.0)
-            i_val = float(data.get("dc_current", 0.0) or 0.0)
-
-            # เพิ่มค่าลงบัฟเฟอร์ (เมื่อครบ 1000 ค่า จะตัดค่าเก่าสุดออกอัตโนมัติ)
+            # อ่านค่าแบบเดิม (float และค่าเริ่มต้น 0.0) แต่ใช้ data_key จาก Dictionary
+            values = {
+                mode: float(data.get(config["data_key"], 0.0) or 0.0)
+                for mode, config in self.PLOT_MEASUREMENT_MODES.items()
+            }
             self.plot_time_buf.append(t_now)
-            self.plot_volt_buf.append(v_val)
-            self.plot_curr_buf.append(i_val)
+            for mode, value in values.items():
+                self.plot_signal_buffers[mode].append(value)
 
-            # อัปเดตข้อมูลให้เส้นกราฟทั้ง 2 เส้น
+            # ใช้ข้อมูลชุดเดียวกันกับ CH ที่เลือก Measurement Mode เดียวกัน
             t_list = list(self.plot_time_buf)
-            self.line_volt.set_data(t_list, list(self.plot_volt_buf))
-            self.line_curr.set_data(t_list, list(self.plot_curr_buf))
+            signal_data = {
+                mode: list(buffer) for mode, buffer in self.plot_signal_buffers.items()
+            }
+            for lines in self.channel_lines.values():
+                for mode, line in lines.items():
+                    line.set_data(t_list, signal_data[mode])
 
-            # ปรับสเกลแกน X/Y ตามค่า T/DIV, V/DIV, X POS, Y POS
+            # ปรับสเกลแกน X/Y ตาม Time/DIV, Vertical Scale ของแต่ละ CH, X POS, Y POS
             self.apply_plot_settings()
 
         # ตั้งเวลาเรียกตัวเองซ้ำทุกๆ 100 ms
@@ -638,21 +705,24 @@ class OperationPage(BasePage):
 
         knobs_frame = tk.Frame(self.plot_ctrl_frame, bg=self.label_color)
         knobs_frame.pack(side="top", fill="both", expand=True, padx=2, pady=2)
-        knobs_frame.grid_columnconfigure((0, 1), weight=1)
-        knobs_frame.grid_rowconfigure((0, 1), weight=1)
+        knobs_frame.grid_columnconfigure((0, 1, 2, 3), weight=1, uniform="scale_cols")
+        knobs_frame.grid_rowconfigure((1, 2), weight=1)
 
-        def build_knob(parent, row, col, title, var, on_scroll):
+        tk.Label(knobs_frame, text="Vertical Scale", font=("Helvetica", self.scope_font_size, "bold"),
+                bg=self.label_color, fg="#FFFFFF").grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 1))
+
+        def build_knob(parent, row, col, title, var, on_scroll, color="#A0C4DF", columnspan=1):
             k_box = tk.Frame(parent, bg="#002233", bd=1, relief="groove")
-            k_box.grid(row=row, column=col, sticky="nsew", padx=1, pady=1)
+            k_box.grid(row=row, column=col, columnspan=columnspan, sticky="nsew", padx=1, pady=1)
 
             inner = tk.Frame(k_box, bg="#002233")
             inner.pack(expand=True)
 
-            lbl_t = tk.Label(inner, text=f"{title}:", font=("Helvetica", self.font_size, "bold"), bg="#002233", fg="#A0C4DF")
-            lbl_t.pack(side="left", padx=(2, 1))
+            lbl_t = tk.Label(inner, text=f"{title}:", font=("Helvetica", self.scope_font_size, "bold"), bg="#002233", fg=color)
+            lbl_t.pack(side="top", padx=2)
 
-            lbl_v = tk.Label(inner, textvariable=var, font=("Helvetica", self.font_size, "bold"), bg="#002233", fg="#FFFFFF")
-            lbl_v.pack(side="left", padx=(1, 2))
+            lbl_v = tk.Label(inner, textvariable=var, font=("Helvetica", self.scope_font_size, "bold"), bg="#002233", fg="#FFFFFF")
+            lbl_v.pack(side="top", padx=2)
 
             for w in (k_box, inner, lbl_t, lbl_v):
                 w.bind("<MouseWheel>", lambda e: on_scroll(1 if e.delta > 0 else -1))
@@ -661,20 +731,59 @@ class OperationPage(BasePage):
             return lbl_t
 
         self.t_div_steps = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0]
-        self.v_div_steps = [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0]
+        self.v_div_steps = list(self.DEFAULT_PLOT_DIV_STEPS)
         self.t_idx = 3
-        self.v_idx = 4
+        # เก็บสเกลแต่ละ Measurement Mode แยกของแต่ละ CH
+        self.channel_div_idx = {
+            label: {
+                mode: config["div_steps"].index(config["default_div"])
+                for mode, config in self.PLOT_MEASUREMENT_MODES.items()
+            }
+            for label in self.channel_active_vars
+        }
+        self.channel_div_vars = {label: tk.StringVar() for label in self.channel_active_vars}
+        self.channel_div_entry_vars = {label: tk.StringVar() for label in self.channel_active_vars}
+        self.channel_div_unit_vars = {label: tk.StringVar() for label in self.channel_active_vars}
+        for label in self.channel_div_vars:
+            self.update_channel_div_label(label)
 
         def scroll_t_div(direction):
             self.t_idx = max(0, min(len(self.t_div_steps) - 1, self.t_idx + direction))
             self.time_div_var.set(f"{self.t_div_steps[self.t_idx]}s")
             self.apply_plot_settings()
 
-        def scroll_v_div(direction):
-            self.v_idx = max(0, min(len(self.v_div_steps) - 1, self.v_idx + direction))
-            unit = "V" if self.plot_signal_var.get() != "Current (A)" else "A"
-            self.volt_div_var.set(f"{self.v_div_steps[self.v_idx]} {unit}")
+        def scroll_channel_div(label, direction):
+            signal = self.channel_signal_vars[label].get()
+            idx = self.channel_div_idx[label][signal]
+            steps = self.PLOT_MEASUREMENT_MODES[signal]["div_steps"]
+            self.channel_div_idx[label][signal] = max(0, min(len(steps) - 1, idx + direction))
+            self.update_channel_div_label(label)
             self.apply_plot_settings()
+
+        def commit_channel_div(label):
+            # Accept only existing div_steps for the selected signal.
+            signal = self.channel_signal_vars[label].get()
+            steps = self.PLOT_MEASUREMENT_MODES[signal]["div_steps"]
+            try:
+                value = float(self.channel_div_entry_vars[label].get().strip())
+                new_index = steps.index(value)
+            except (ValueError, TypeError):
+                self.update_channel_div_label(label)
+                return "break"
+
+            self.channel_div_idx[label][signal] = new_index
+            self.update_channel_div_label(label)
+            self.apply_plot_settings()
+            return "break"
+
+        def cancel_channel_div(label):
+            # Discard unconfirmed text on Escape or focus loss.
+            self.update_channel_div_label(label)
+            return "break"
+
+        def scroll_channel_entry(label, direction):
+            scroll_channel_div(label, direction)
+            return "break"
 
         def scroll_x_pos(direction):
             val = round(float(self.x_pos_var.get()) + (direction * 0.5), 1)
@@ -686,10 +795,54 @@ class OperationPage(BasePage):
             self.y_pos_var.set(str(val))
             self.apply_plot_settings()
 
-        build_knob(knobs_frame, 0, 0, "T/DIV", self.time_div_var, scroll_t_div)
-        self.y_div_lbl = build_knob(knobs_frame, 0, 1, "V/DIV", self.volt_div_var, scroll_v_div)
-        build_knob(knobs_frame, 1, 0, "X POS", self.x_pos_var, scroll_x_pos)
-        build_knob(knobs_frame, 1, 1, "Y POS", self.y_pos_var, scroll_y_pos)
+        # CH1-CH4: กรอบแนวตั้งขนาดเล็ก 4 ช่องเรียงกัน ค่าสเกลอยู่ในกรอบ ชื่อ CH ใต้กรอบ
+        for idx, label in enumerate(self.channel_active_vars):
+            channel_box = tk.Frame(knobs_frame, bg=self.label_color)
+            channel_box.grid(row=1, column=idx, padx=1, pady=1)
+
+            scale_box = tk.Frame(channel_box, bg="#002233", bd=1, relief="groove")
+            scale_box.pack()
+
+            # Numeric entry and read-only unit occupy the same scale box.
+            scale_entry = tk.Entry(
+                scale_box, textvariable=self.channel_div_entry_vars[label],
+                font=("Helvetica", self.scope_font_size, "bold"),
+                bg="#002233", fg="#FFFFFF", insertbackground="#FFFFFF",
+                relief="flat", bd=0, highlightthickness=0, width=11,
+                justify="center"
+            )
+            scale_entry.pack(pady=(3, 0))
+            scale_unit = tk.Label(
+                scale_box, textvariable=self.channel_div_unit_vars[label],
+                font=("Helvetica", self.scope_font_size, "bold"),
+                bg="#002233", fg="#FFFFFF", width=5, padx=0, pady=0
+            )
+            scale_unit.pack(pady=(0, 3))
+
+            scale_entry.bind("<Return>", lambda e, ch=label: commit_channel_div(ch))
+            scale_entry.bind("<KP_Enter>", lambda e, ch=label: commit_channel_div(ch))
+            scale_entry.bind("<Escape>", lambda e, ch=label: cancel_channel_div(ch))
+            scale_entry.bind("<FocusOut>", lambda e, ch=label: cancel_channel_div(ch))
+
+            ch_label = tk.Label(
+                channel_box, text=label, font=("Helvetica", self.scope_font_size, "bold"),
+                bg=self.label_color, fg=self.channel_colors[label], padx=0, pady=0
+            )
+            ch_label.pack()
+
+            for widget in (channel_box, scale_box, scale_entry, scale_unit, ch_label):
+                widget.bind("<MouseWheel>", lambda e, ch=label: scroll_channel_entry(ch, 1 if e.delta > 0 else -1))
+                widget.bind("<Button-4>", lambda e, ch=label: scroll_channel_entry(ch, 1))
+                widget.bind("<Button-5>", lambda e, ch=label: scroll_channel_entry(ch, -1))
+
+        # จัดตัวควบคุมด้านล่าง 3 ช่องในแถวเดียวกัน
+        position_frame = tk.Frame(knobs_frame, bg=self.label_color)
+        position_frame.grid(row=2, column=0, columnspan=4, sticky="nsew")
+        position_frame.grid_columnconfigure((0, 1, 2), weight=1, uniform="position_cols")
+        position_frame.grid_rowconfigure(0, weight=1)
+        build_knob(position_frame, 0, 0, "Time/DIV", self.time_div_var, scroll_t_div)
+        build_knob(position_frame, 0, 1, "X POS", self.x_pos_var, scroll_x_pos)
+        build_knob(position_frame, 0, 2, "Y POS", self.y_pos_var, scroll_y_pos)
         self.apply_plot_settings()
         
     def toggle_freeze(self):
@@ -703,21 +856,23 @@ class OperationPage(BasePage):
             print("[PLOT]: Stream Resumed")
 
     def on_channel_toggle(self):
-        channels = {
-            "CH1": self.ch1_active.get(),
-            "CH2": self.ch2_active.get(),
-            "CH3": self.ch3_active.get(),
-            "CH4": self.ch4_active.get()
-        }
+        # กดติ๊ก CH เพื่อแสดง Dropdown และเส้นกราฟ; เอาติ๊กออกเพื่อซ่อนทั้งคู่
+        channels = {label: var.get() for label, var in self.channel_active_vars.items()}
+        for label, enabled in channels.items():
+            combo = self.channel_dropdowns[label]
+            if enabled and not combo.winfo_manager():
+                combo.pack(side="left", padx=(1, 2))
+            elif not enabled and combo.winfo_manager():
+                combo.pack_forget()
+        self.on_plot_signal_change()
         print(f"[PLOT CHANNELS]: {channels}")
 
     def apply_plot_settings(self):
-        # เชื่อมค่าลูกบิด T/DIV, V/DIV, X POS, Y POS เข้ากับกราฟ (สโคป 10 ช่องแนวนอน x 8 ช่องแนวตั้ง)
+        # Time/DIV ใช้ร่วมกัน; Vertical Scale แยกแต่ละ CH (10 x 8 divisions)
         if "ts_ax_v" not in self.__dict__ or "t_div_steps" not in self.__dict__:
             return
 
         t_div = self.t_div_steps[self.t_idx]
-        v_div = self.v_div_steps[self.v_idx]
         try:
             x_pos = float(self.x_pos_var.get())
         except ValueError:
@@ -735,27 +890,14 @@ class OperationPage(BasePage):
         self.ts_ax_v.set_xlim(x_min, x_max)
         self.ts_ax_v.xaxis.set_major_locator(MultipleLocator(t_div))
 
-        # แกน Y (Voltage): สูง 8 ช่อง (v_div * 8) และเลื่อนขึ้น-ลงด้วย y_pos
-        v_span = v_div * 8.0
-        y_min = -y_pos
-        y_max = v_span - y_pos
-        self.ts_ax_v.set_ylim(y_min, y_max)
-        self.ts_ax_v.yaxis.set_major_locator(MultipleLocator(v_div))
-        
-
-        # แกน Y (Current): ถ้าดูเฉพาะ Current ใช้สเกลจาก V/DIV & Y POS, ถ้าดูคู่ให้ auto-scale แกนขวา
-        mode = self.plot_signal_var.get() if hasattr(self, "plot_signal_var") else "Both (V & A)"
-        if mode == "Current (A)":
-            self.ts_ax_i.set_ylim(y_min, y_max)
-            self.ts_ax_i.yaxis.set_major_locator(MultipleLocator(v_div))
-        else:
-            if self.plot_curr_buf:
-                self.ts_ax_i.yaxis.set_major_locator(MaxNLocator(nbins=8))
-                self.ts_ax_i.relim()
-                self.ts_ax_i.autoscale_view(scalex=False, scaley=True)
-            else:
-                self.ts_ax_i.set_ylim(0, 10)
-                self.ts_ax_i.yaxis.set_major_locator(MaxNLocator(nbins=5))
+        # แกน Y ของแต่ละ CH สูง 8 ช่องตามสเกลที่เลือก โดยคง Y POS เดิม
+        for label, ax in self.channel_axes.items():
+            signal = self.channel_signal_vars[label].get()
+            steps = self.PLOT_MEASUREMENT_MODES[signal]["div_steps"]
+            div = steps[self.channel_div_idx[label][signal]]
+            y_min = -y_pos
+            ax.set_yticks([y_min + div * k for k in range(9)])
+            ax.set_ylim(y_min, y_min + div * 8.0)
 
         self.ts_canvas.draw_idle()
 
