@@ -94,6 +94,7 @@ class bidirectional_DC_supply_app(tk.Tk):
 		)
 		self.worker.command_queue = self.command_queue
 		self.worker.start()
+		
 
 		# 3. Clean Shutdown Hook
 		self.protocol("WM_DELETE_WINDOW", self.on_close)

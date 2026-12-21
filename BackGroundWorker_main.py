@@ -6,11 +6,13 @@ import json
 import importlib.util
 import os
 import pandas as pd
+import math
 import can
 import re
 from CAN_simulator import CANSimulator 
 from CAN_environment import CANEnvironment
 from PowerController import PowerController
+from PerformanceLogger import PerformanceLogger
 
 # ============================================================
 # CAN ENVIRONMENT CONFIGURATION
@@ -124,11 +126,19 @@ class ConstantTelemetryWorker:
 		self._cc_exit_ratio = 0.95
 		# Power regulation controller
 		self.power_controller = PowerController()
+		self.performance_logger = PerformanceLogger()
+		self._cp_signature = None
+		self._cp_voltage_cmd = None
+		self._cp_current_cmd = None
+		self._cp_last_update = None
+		self._cp_last_feedback = None
 		self.can_simulator = None 
+		self._cp_update_df = None
 		self.can_environment = CANEnvironment(
 			mode=CAN_MODE,
 			bitrate=CAN_BITRATE
 		)
+		
 		# Safety shutdown control
 		self._shutdown_requested = threading.Event()
 		self._shutdown_finished = threading.Event()
@@ -259,49 +269,8 @@ class ConstantTelemetryWorker:
 
 		return True
 
-		self.request_safe_shutdown()
-
-		# Wait for the background worker
-		finished = self._shutdown_finished.wait(timeout=3.0)
-
-		if not finished:
-			self.shared_data["fault_latched"] = True
-			self.shared_data["fault_reason"] = "Shutdown timeout"
-			self.shared_data["shutdown_status"] = "Failed"
-
-			print("[SAFETY]: Shutdown timeout")
-			print("[SAFETY]: Output status unconfirmed")
-
-			return False
-
-		if not self._shutdown_success:
-			return False
-
-		if self.thread is not None:
-			self.thread.join(timeout=1.0)
-
-			if self.thread.is_alive():
-				return False
-
-		if self.can_simulator is not None:
-			self.can_simulator.stop()
-			self.can_simulator = None
-
-		if self.can_driver is not None:
-			self.can_driver.shutdown()
-			self.can_driver = None
-		
-		self.can_environment.shutdown()
-
-		print("[SAFETY]: Worker stopped")
-
-		return True
-
 	def _run_loop(self):
 		while self.is_running:
-			if self._shutdown_requested.is_set():
-				self.process_safe_shutdown()
-				break
 			if self._shutdown_requested.is_set():
 				self.process_safe_shutdown()
 				break
@@ -371,7 +340,6 @@ class ConstantTelemetryWorker:
 					"operation_direction": self.shared_data.get("operation_direction"),
 					"mode": self.shared_data.get("mode"),
 					"Operation_page": self.shared_data.get("Operation_page"),
-					"Operation_page": self.shared_data.get("Operation_page"),
 					"control_sub_mode": self.shared_data.get("control_sub_mode"),
 					"system_stage": self.shared_data.get("system_stage"),
 					"is_running": self.shared_data.get("is_running"),
@@ -391,11 +359,6 @@ class ConstantTelemetryWorker:
 					"limits": self.shared_data.get("limits"),
 					"battery_test_profile": self.shared_data.get("battery_test_profile"),
 					"sim_limits": self.shared_data.get("sim_limits"),
-					"target_reactive_power": self.shared_data.get("target_reactive_power"),
-					"ac_target_voltage": self.shared_data.get("ac_target_voltage"),
-					"ac_target_frequency": self.shared_data.get("ac_target_frequency"),
-					"step_total_time_sec": self.shared_data.get("step_total_time_sec"),
-					"step_v_cap": self.shared_data.get("step_v_cap"),
 					"target_reactive_power": self.shared_data.get("target_reactive_power"),
 					"ac_target_voltage": self.shared_data.get("ac_target_voltage"),
 					"ac_target_frequency": self.shared_data.get("ac_target_frequency"),
@@ -434,7 +397,7 @@ class ConstantTelemetryWorker:
 					filtered_package.get("Operation_page") == "OperationPage"
 					and filtered_package.get("mode") == "Fixed"
 					and filtered_package.get("operation_direction") == "Source"
-					and selected_mode in ("CV", "CC")
+					and selected_mode in ("CV", "CC", "CP")
 				)
 
 				# Detect a change of control mode
@@ -534,6 +497,14 @@ class ConstantTelemetryWorker:
 			voltage_type = "DCV_lim"
 			current_type = "DCA"
 
+		elif mode == "CP":
+
+			voltage_ref = pkg.get("target_voltage")
+			current_ref = pkg.get("target_current")
+
+			voltage_type = "DCV"
+			current_type = "DCA"
+
 		else:
 			raise ValueError(f"Unsupported Fixed Source mode: {mode}")
 
@@ -553,13 +524,7 @@ class ConstantTelemetryWorker:
 			seq_path = expected_path
 			pkg["active_sequence_csv"] = seq_path
 			self.shared_data["active_sequence_csv"] = seq_path
-		if os.path.basename(str(seq_path)) != expected_file:
-			warn_msg = f"Expected '{expected_file}', got '{os.path.basename(str(seq_path))}'. Reassigning to '{expected_file}'."
-			print(f"[WARNING]: {warn_msg}")
-			self.background_warning.append(warn_msg)
-			seq_path = expected_path
-			pkg["active_sequence_csv"] = seq_path
-			self.shared_data["active_sequence_csv"] = seq_path
+		
 
 		if not os.path.exists(seq_path):
 			warn_msg = f"Sequence file '{seq_path}' does not exist!"
@@ -578,18 +543,26 @@ class ConstantTelemetryWorker:
 			self.fixed_continuous_reader()
 			return
 
-		if signature == self._fixed_signature:
-			self.fixed_continuous_reader()
-			return
-
 		# Read original CSV
 		df_seq = pd.read_csv(seq_path)
 
-		print("\n========== ORIGINAL DATAFRAME ==========")
-		print(df_seq.to_string(index=False))
+		if mode == "CP" and not self._fixed_active:
 
-		# Fill DataFrame
+			self._cp_update_df = df_seq[
+				(df_seq["Execution"] == "Init")
+				& (
+					df_seq["Value"].astype(str).str.strip()
+					.isin(["DCV", "DCA"])
+				)
+			].copy()
 
+			values = (
+				self._cp_update_df["Value"]
+				.astype(str).str.strip()
+			)
+
+			if len(values) != 2 or set(values) != {"DCV", "DCA"}:
+				raise ValueError("Invalid CP update templates")
 		print("\n========== ORIGINAL DATAFRAME ==========")
 		print(df_seq.to_string(index=False))
 
@@ -863,9 +836,326 @@ class ConstantTelemetryWorker:
 
 		return pd.DataFrame(result_log)
 
+
 	def _handle_fixed_source_cp(self, pkg: dict):
-		# Implement logic for Fixed CP Source
-		pass
+
+		######################################ห้มลืมมมมมมมม
+		if CAN_MODE != "DEV":
+			raise RuntimeError("CP is currently DEV only")
+
+		# Only start output in Run stage
+		if pkg.get("system_stage") != "Run":
+			self.fixed_continuous_reader()
+			return
+
+		limits = pkg.get("limits") or {}
+
+		# Retrieve user configuration
+		try:
+			power_ref = float(pkg.get("target_power"))
+			initial_voltage = float(pkg.get("target_voltage"))
+
+			voltage_limit = float(
+				limits.get("pos_voltage_limit")
+			)
+
+			current_limit = float(
+				limits.get("pos_current_limit")
+			)
+
+			power_limit = float(
+				limits.get("pos_power_limit")
+			)
+
+			values = (
+				power_ref,
+				initial_voltage,
+				voltage_limit,
+				current_limit,
+				power_limit
+			)
+
+			if not all(
+				math.isfinite(x) and x > 0
+				for x in values
+			):
+				raise ValueError("Invalid CP parameters")
+
+			if power_ref > power_limit:
+				raise ValueError("Target exceeds power limit")
+
+			if initial_voltage > voltage_limit:
+				raise ValueError("Initial voltage exceeds limit")
+
+			# Calculate initial current
+			voltage_cmd = initial_voltage
+			current_cmd = power_ref / voltage_cmd
+
+			if current_cmd > current_limit:
+				raise ValueError("Initial current exceeds limit")
+
+		except (ValueError, TypeError, OverflowError) as e:
+
+			self.shared_data["system_stage"] = "Standby"
+			self.shared_data["is_running"] = False
+
+			if self._fixed_active:
+				self.stop_fixed_mode()
+
+			print(f"[CP CONFIG ERROR]: {e}")
+			return
+
+		# Signature represents user configuration,
+		# not continuously changing CAN setpoints
+		cp_signature = (
+			power_ref,
+			initial_voltage,
+			voltage_limit,
+			current_limit,
+			power_limit
+		)
+
+		# CP already running
+		if self._fixed_active:
+
+			if self._fixed_active_mode != "CP":
+				raise RuntimeError("Another mode is active")
+
+			# Configuration changes require restart for now
+			if cp_signature != self._cp_signature:
+
+				self.shared_data["system_stage"] = "Standby"
+				self.shared_data["is_running"] = False
+
+				self.stop_fixed_mode()
+
+				print("[CP]: Configuration changed. Restart required.")
+				return
+
+			self.fixed_continuous_reader()
+
+			# Continuous CP regulation will be added here
+
+			return
+
+		# Prepare temporary package for CAN commands
+		cp_pkg = pkg.copy()
+
+		cp_pkg["target_voltage"] = voltage_cmd
+		cp_pkg["target_current"] = current_cmd
+
+		print("\n===== CP INITIALIZATION =====")
+		print(f"Target power    : {power_ref:.2f} W")
+		print(f"Voltage command : {voltage_cmd:.3f} V")
+		print(f"Current command : {current_cmd:.3f} A")
+
+		# Reuse existing CSV startup mechanism
+		self._handle_fixed_source(cp_pkg, "CP")
+
+		# Store state only after successful startup
+		if self._fixed_active and self._fixed_active_mode == "CP":
+
+			self._cp_signature = cp_signature
+
+			self._cp_voltage_cmd = voltage_cmd
+			self._cp_current_cmd = current_cmd
+
+			self._cp_last_update = time.monotonic()
+			self._cp_last_feedback = None
+
+			print("[CP]: Initialization successful")
+			self.performance_logger.start(mode="CP")
+
+		else:
+			self.shared_data["system_stage"] = "Standby"
+			self.shared_data["is_running"] = False
+
+	def update_cp_regulation(self):
+
+		if not self._fixed_active:
+			return
+
+		if self._fixed_active_mode != "CP":
+			return
+
+		if self.shared_data.get("system_stage") != "Run":
+			return
+
+		if self._cp_signature is None:
+			raise RuntimeError("Missing CP configuration")
+
+		if self._cp_last_feedback is None:
+			return
+
+		# Retrieve user configuration
+		(
+			power_ref,
+			initial_voltage,
+			voltage_limit,
+			current_limit,
+			power_limit
+		) = self._cp_signature
+
+		# Retrieve measured feedback
+		voltage = self.shared_data.get("dc_voltage")
+		current = self.shared_data.get("dc_current")
+
+		# Calculate elapsed control time
+		now = time.monotonic()
+
+		dt = now - self._cp_last_update
+
+		if dt <= 0:
+			return
+
+		# Limit dt to prevent excessive changes
+		dt = min(dt, 0.2)
+
+		# Calculate new voltage and current commands
+		result = self.power_controller.calculate_cp_dual_setpoints(
+			power_ref=power_ref,
+			voltage=voltage,
+			current=current,
+			voltage_limit=voltage_limit,
+			current_limit=current_limit,
+			previous_voltage=self._cp_voltage_cmd,
+			previous_current=self._cp_current_cmd,
+			dt=dt,
+			feedback_valid=True
+		)
+
+		if result is None:
+			return
+
+		voltage_cmd, current_cmd = result
+
+		# Send calculated commands
+		self.send_cp_setpoints(
+			voltage_cmd,
+			current_cmd
+		)
+
+		self._cp_last_update = now
+
+	def send_cp_setpoints(self, voltage_cmd, current_cmd):
+
+		if self._cp_update_df is None:
+			raise RuntimeError("Missing CP command templates")
+
+		if self._cp_signature is None:
+			raise RuntimeError("Missing CP configuration")
+
+		_, _, voltage_limit, current_limit, power_limit = (
+			self._cp_signature
+		)
+
+		# Match CAN command resolution
+		voltage_cmd = round(voltage_cmd, 3)
+		current_cmd = round(current_cmd, 3)
+
+		# Validate calculated commands
+		if not (
+			math.isfinite(voltage_cmd)
+			and math.isfinite(current_cmd)
+			and 0 < voltage_cmd <= voltage_limit
+			and 0 < current_cmd <= current_limit
+			and voltage_cmd * current_cmd <= power_limit
+		):
+			raise ValueError("Invalid calculated CP setpoints")
+
+		old_voltage = self._cp_voltage_cmd
+		old_current = self._cp_current_cmd
+
+		# Identify changed commands
+		changes = []
+
+		if voltage_cmd != old_voltage:
+			changes.append(
+				("DCV", old_voltage, voltage_cmd)
+			)
+
+		if current_cmd != old_current:
+			changes.append(
+				("DCA", old_current, current_cmd)
+			)
+
+		if not changes:
+			return
+
+		# Decreasing commands first, increasing commands last
+		changes.sort(
+			key=lambda item: item[2] > item[1]
+		)
+
+		# Prepare temporary package
+		cp_pkg = {
+			"target_voltage": voltage_cmd,
+			"target_current": current_cmd
+		}
+
+		df_filled = self.df_filler_fixed(
+			self._cp_update_df,
+			cp_pkg
+		)
+
+		commands = []
+
+		# Validate all commands before sending any
+		for value_type, old_value, new_value in changes:
+
+			df_command = df_filled[
+				df_filled["Value"]
+				.astype(str).str.strip() == value_type
+			].copy()
+
+			if len(df_command) != 1:
+				raise ValueError(
+					f"Invalid CP command: {value_type}"
+				)
+
+			row = df_command.iloc[0]
+
+			if str(row["TxRx"]).strip().upper() != "TX":
+				raise ValueError("Invalid CP command direction")
+
+			self.can_driver.validate_live_update(
+				can_id=row["Identifier"],
+				payload=row["CAN Data"],
+				value_type=value_type
+			)
+
+			commands.append(
+				(value_type, new_value, df_command)
+			)
+
+		# Send in coordinated order
+		for value_type, new_value, df_command in commands:
+
+			self.send_fixed_dataframe(df_command)
+
+			# Update state only after acknowledgment
+			if value_type == "DCV":
+				self._cp_voltage_cmd = new_value
+
+			elif value_type == "DCA":
+				self._cp_current_cmd = new_value
+
+		# Synchronize applied references
+		seq_path, _, _, stage = self._fixed_signature
+
+		self._fixed_signature = (
+			seq_path,
+			self._cp_voltage_cmd,
+			self._cp_current_cmd,
+			stage
+		)
+
+		print(
+			f"[CP UPDATE]: "
+			f"Vcmd={self._cp_voltage_cmd:.3f} V | "
+			f"Icmd={self._cp_current_cmd:.3f} A"
+		)
+
 
 	def df_filler_fixed(
 		self,
@@ -990,13 +1280,66 @@ class ConstantTelemetryWorker:
 			self.detect_fixed_regulation(
 				feedback_valid=feedback_valid
 			)
+			# Constant Power feedback control
+			if (
+				self._fixed_active
+				and self._fixed_active_mode == "CP"
+				and self.shared_data.get("system_stage") == "Run"
+			):
 
-		except Exception:
+				if not feedback_valid:
+					raise RuntimeError("Invalid CP feedback")
+
+				self._cp_last_feedback = time.monotonic()
+				self.performance_logger.log(
+					mode="CP",
+
+					voltage_ref=self._cp_voltage_cmd,
+					current_ref=self._cp_current_cmd,
+
+					power_ref=self._cp_signature[0],
+
+					voltage=self.shared_data["dc_voltage"],
+					current=self.shared_data["dc_current"],
+
+					regulation_mode=self.shared_data.get(
+						"active_regulation_mode",
+						"Unknown"
+					)
+				)
+				self.update_cp_regulation()
+
+		except Exception as e:
 
 			self.detect_fixed_regulation(
 				feedback_valid=False
 			)
+
+			if self._fixed_active_mode == "CP":
+
+				print(f"[CP ERROR]: {e}")
+
+				self.shared_data["system_stage"] = "Standby"
+				self.shared_data["is_running"] = False
+
+				self.shared_data["fault_latched"] = True
+				self.shared_data["fault_reason"] = str(e)
+
+				try:
+					self.safe_power_off()
+
+				except Exception as shutdown_error:
+
+					self.shared_data["fault_reason"] = (
+						f"{e}; Power OFF failed: {shutdown_error}"
+					)
+
+					print(
+						"[CP SAFETY]: Output status unconfirmed"
+					)
+
 			raise
+
 
 		print(f"\n===== CONTINUOUS READ ({stage}) =====")
 		print(df_response.to_string(index=False))
@@ -1022,13 +1365,25 @@ class ConstantTelemetryWorker:
 		self._fixed_signature = None
 		self._last_fixed_read = 0.0
 		self.power_controller.reset()
+		self.reset_cp_state()
 
 		self.shared_data[
 			"active_regulation_mode"
 		] = "Standby"
 		print("\n===== END =====")
 		print(df_response.to_string(index=False))
-	
+	def reset_cp_state(self):
+
+		self._cp_signature = None
+
+		self._cp_voltage_cmd = None
+		self._cp_current_cmd = None
+
+		self._cp_last_update = None
+		self._cp_last_feedback = None
+		self._cp_update_df = None
+		self.performance_logger.stop()
+
 	def safe_power_off(self):
 
 		if self.can_driver is None:
@@ -1047,6 +1402,8 @@ class ConstantTelemetryWorker:
 		self._fixed_active_mode = None
 		self._fixed_signature = None
 		self._last_fixed_read = 0.0
+		self.power_controller.reset()
+		self.reset_cp_state()         
 
 		self.shared_data["active_regulation_mode"] = "Standby"
 
