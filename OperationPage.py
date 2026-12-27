@@ -15,7 +15,7 @@ import Filemanager
 class OperationPage(BasePage):
     label_color = "#145374"      # Dark teal/blue
     button_color = "#00334e"
-    accent_color = "#5588a3"
+    accent_color = "#5588a3" 
     font_size = 14
     limit_font_size = 12
     scope_font_size = 10

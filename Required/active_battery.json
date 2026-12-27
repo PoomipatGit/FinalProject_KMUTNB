@@ -1,0 +1,18 @@
+{
+    "capacity": 5.0,
+    "parallel": 4,
+    "series": 100,
+    "full_voltage_v": 10.0,
+    "empty_voltage_v": 2.5,
+    "init_soc_pct": 100,
+    "inner_resistance_mohm": 20.0,
+    "full_charge_voltage_v": 4.1,
+    "exponential_zone_voltage_v": 3.9,
+    "exponential_zone_discharge_capacity_ah": 0.4,
+    "nominal_voltage_v": 3.6,
+    "nominal_discharge_capacity_ah": 4.0,
+    "reference_current_a": 2.0,
+    "thevenin_r1_mohm": 10.0,
+    "thevenin_c1_f": 2500.0,
+    "thevenin_r0_mohm": 20.0
+}
